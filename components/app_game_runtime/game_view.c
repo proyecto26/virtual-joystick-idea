@@ -18,6 +18,8 @@ static const Color ACCENT      = {64, 224, 208, 255};
 static const Color TEXT        = {236, 240, 255, 255};
 static const Color TEXT_DIM    = {136, 146, 186, 255};
 static const Color SHADOW      = {0, 0, 0, 110};
+static const Color LINK_OK     = {80, 230, 120, 255};
+static const Color LINK_DOWN   = {236, 84, 84, 255};
 
 /* A, B, X, Y face colors. */
 static const Color FACE[4] = {
@@ -55,12 +57,17 @@ static void text_centered(const char *text, float cx, float cy, int size, Color 
     DrawText(text, (int)(cx - (float)MeasureText(text, size) * 0.5f), (int)(cy - (float)size * 0.5f), size, color);
 }
 
-static void draw_top_bar(const app_game_state_t *st, const app_game_layout_t *l, int width)
+static void draw_top_bar(const app_game_state_t *st, const app_game_layout_t *l, const game_view_link_t *link,
+                         int width)
 {
     const float s = l->scale;
     DrawRectangle(0, 0, width, (int)l->top_bar, BAR);
     DrawRectangle(0, (int)l->top_bar - 2, width, 2, LINE);
-    DrawText("VIRTUAL JOYSTICK", (int)(32.0f * s), (int)(22.0f * s), (int)(18.0f * s), TEXT);
+    DrawText("VIRTUAL JOYSTICK", (int)(32.0f * s), (int)(12.0f * s), (int)(18.0f * s), TEXT);
+    /* Link dot pulses with the packet sequence while the radio is up. */
+    const float pulse = link->ready ? 0.45f + 0.55f * (float)(link->sequence % 16U) / 15.0f : 1.0f;
+    DrawCircleV(v2(38.0f * s, 43.0f * s), 5.0f * s, Fade(link->ready ? LINK_OK : LINK_DOWN, pulse));
+    DrawText(link->label, (int)(50.0f * s), (int)(37.0f * s), (int)(12.0f * s), link->ready ? TEXT_DIM : LINK_DOWN);
 
     const app_game_rect_t *m = &l->mode_button;
     const Rectangle rect = {m->x, m->y, m->w, m->h};
@@ -164,9 +171,10 @@ static void draw_readout(const app_game_state_t *st, const app_game_layout_t *l,
              (int)(14.0f * s), TEXT_DIM);
 }
 
-void game_view_draw(const app_game_state_t *st, const app_game_layout_t *l, int width, int height)
+void game_view_draw(const app_game_state_t *st, const app_game_layout_t *l, const game_view_link_t *link,
+                    int width, int height)
 {
-    if (!st || !l) {
+    if (!st || !l || !link) {
         return;
     }
     DrawRectangleGradientV(0, 0, width, height, BG_TOP, BG_BOTTOM);
@@ -180,7 +188,7 @@ void game_view_draw(const app_game_state_t *st, const app_game_layout_t *l, int 
     }
     draw_buttons(st, l);
     draw_readout(st, l, width);
-    draw_top_bar(st, l, width);
+    draw_top_bar(st, l, link, width);
     if (st->paused) {
         DrawRectangle(0, 0, width, height, Fade(BAR, 0.7f));
         text_centered("PAUSED", (float)width * 0.5f, (float)height * 0.5f, (int)(36.0f * l->scale), TEXT);

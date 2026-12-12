@@ -4,6 +4,7 @@
     "main/game_entry.c",
     "components/app_pad/pad_stick.c",
     "components/app_pad/pad_packet.c",
+    "components/app_pad_link/pad_link_host.c",
     "components/app_game/app_game.c",
     "components/app_game_runtime/app_game_runtime.c",
     "components/app_game_runtime/game_view.c"

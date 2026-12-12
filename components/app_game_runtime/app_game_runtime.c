@@ -5,6 +5,7 @@
  * the model's public header so these translation units work on both targets. */
 #include "../app_game/include/app_game.h"
 #include "../app_pad/include/pad_packet.h"
+#include "../app_pad_link/include/app_pad_link.h"
 #include "private/game_config.h"
 #include "private/game_view.h"
 #include "raylib_lite_raylib.h"
@@ -40,6 +41,9 @@ static int initialize(void *value, const char *asset_root)
     if (app_game_create(&config, &state->game) != APP_GAME_OK) {
         return -1;
     }
+    /* The controller stays usable on screen when the radio fails to start;
+     * the status bar shows the link state. */
+    (void)app_pad_link_start(NULL);
     InitWindow(GAME_WIDTH, GAME_HEIGHT, GAME_TITLE);
     SetTargetFPS(GAME_TICK_HZ);
     return 0;
@@ -48,6 +52,7 @@ static int initialize(void *value, const char *asset_root)
 static void shutdown(void *value)
 {
     host_state_t *state = value;
+    app_pad_link_stop();
     app_game_destroy(&state->game);
 }
 
@@ -93,6 +98,7 @@ static void update(void *value)
         state->sequence = packet.sequence;
         ++state->packets;
         state->streaming = !st->paused;
+        (void)app_pad_link_send(state->packet, sizeof(state->packet));
     }
 }
 
@@ -108,7 +114,13 @@ static int render(void *value)
         return -1;
     }
     ClearBackground(BLACK);
-    game_view_draw(app_game_state(game), app_game_layout(game), GAME_WIDTH, GAME_HEIGHT);
+    const app_pad_link_stats_t stats = app_pad_link_stats();
+    const game_view_link_t link = {
+        .label = app_pad_link_label(),
+        .ready = stats.status == APP_PAD_LINK_READY,
+        .sequence = ((host_state_t *)value)->sequence,
+    };
+    game_view_draw(app_game_state(game), app_game_layout(game), &link, GAME_WIDTH, GAME_HEIGHT);
     EndDrawing();
     return 0;
 }
@@ -149,13 +161,15 @@ static int state_json(const void *value, char *output, size_t capacity)
                         "{\"phase\":\"%s\",\"tick\":%lu,\"mode\":\"%s\",\"stick_active\":%s,"
                         "\"axis_x\":%d,\"axis_y\":%d,\"hat\":%d,\"buttons\":%u,\"tracks\":%u,"
                         "\"origin_x\":%d,\"origin_y\":%d,\"knob_x\":%d,\"knob_y\":%d,"
-                        "\"packets\":%lu,\"sequence\":%u,\"packet\":\"%s\",\"state_hash\":\"%08lx\"}",
+                        "\"packets\":%lu,\"sequence\":%u,\"packet\":\"%s\",\"link\":\"%s\",\"link_sent\":%lu,"
+                        "\"state_hash\":\"%08lx\"}",
                         st->paused ? "paused" : "running", (unsigned long)st->tick,
                         st->mode == APP_GAME_MODE_DPAD ? "dpad" : "stick",
                         st->stick_active ? "true" : "false", st->axis_x, st->axis_y, (int)st->hat,
                         (unsigned)st->buttons, (unsigned)st->tracks,
                         (int)st->origin_x, (int)st->origin_y, (int)st->knob_x, (int)st->knob_y,
-                        (unsigned long)state->packets, (unsigned)state->sequence, hex,
+                        (unsigned long)state->packets, (unsigned)state->sequence, hex, app_pad_link_label(),
+                        (unsigned long)app_pad_link_stats().sent,
                         (unsigned long)state_hash(value));
     return size < 0 || (size_t)size >= capacity ? -1 : size;
 }
