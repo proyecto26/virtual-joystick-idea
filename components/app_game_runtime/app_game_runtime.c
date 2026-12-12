@@ -19,7 +19,7 @@ static int initialize(void *value, const char *asset_root)
     if (app_game_create(&config, &state->game) != APP_GAME_OK) {
         return -1;
     }
-    InitWindow(GAME_WIDTH, GAME_HEIGHT, GAME_NAME);
+    InitWindow(GAME_WIDTH, GAME_HEIGHT, GAME_TITLE);
     SetTargetFPS(GAME_TICK_HZ);
     return 0;
 }
@@ -36,8 +36,9 @@ static void input(void *value, const raylib_lite_game_input_v1_t *event)
     if (!event) {
         return;
     }
-    if (event->type == RAYLIB_LITE_GAME_INPUT_POINTER && event->track_id == 0) {
-        app_game_set_pointer(state->game, event->x, event->y, event->pressed);
+    if (event->type == RAYLIB_LITE_GAME_INPUT_POINTER) {
+        /* Every touch track goes to the model, which assigns it to a control. */
+        app_game_set_pointer(state->game, event->track_id, event->x, event->y, event->pressed);
     } else if (event->type == RAYLIB_LITE_GAME_INPUT_CONTROL) {
         switch (event->code) {
         case RAYLIB_LITE_GAME_CONTROL_PAUSE: app_game_set_paused(state->game, true); break;
@@ -50,7 +51,8 @@ static void input(void *value, const raylib_lite_game_input_v1_t *event)
             app_game_reset(state->game);
         }
         if (event->code == GAME_ACTION_PAUSE) {
-            app_game_set_paused(state->game, !app_game_read(state->game).paused);
+            const app_game_state_t *st = app_game_state(state->game);
+            app_game_set_paused(state->game, st && !st->paused);
         }
     }
 }
@@ -79,13 +81,20 @@ static int render(void *value)
 
 static uint32_t state_hash(const void *value)
 {
-    const app_game_snapshot_t state = app_game_read(((const host_state_t *)value)->game);
+    const app_game_state_t *st = app_game_state(((const host_state_t *)value)->game);
+    if (!st) {
+        return 0;
+    }
     /* Hash named fields, avoiding platform-dependent struct padding. */
-    uint32_t hash = state.tick;
-    hash = hash * 31U + (uint32_t)state.pointer_x;
-    hash = hash * 31U + (uint32_t)state.pointer_y;
-    hash = hash * 31U + state.pointer_down;
-    return hash * 31U + state.paused;
+    uint32_t hash = st->tick;
+    hash = hash * 31U + (uint32_t)st->mode;
+    hash = hash * 31U + st->stick_active;
+    hash = hash * 31U + (uint32_t)(uint16_t)st->axis_x;
+    hash = hash * 31U + (uint32_t)(uint16_t)st->axis_y;
+    hash = hash * 31U + (uint32_t)st->hat;
+    hash = hash * 31U + st->buttons;
+    hash = hash * 31U + st->tracks;
+    return hash * 31U + st->paused;
 }
 
 static int state_json(const void *value, char *output, size_t capacity)
@@ -93,20 +102,28 @@ static int state_json(const void *value, char *output, size_t capacity)
     if (!output || !capacity) {
         return -1;
     }
-    const app_game_snapshot_t state = app_game_read(((const host_state_t *)value)->game);
+    const app_game_state_t *st = app_game_state(((const host_state_t *)value)->game);
+    if (!st) {
+        return -1;
+    }
     int size = snprintf(output, capacity,
-                        "{\"phase\":\"%s\",\"tick\":%lu,\"pointer_x\":%ld,\"pointer_y\":%ld,"
-                        "\"pointer_down\":%s,\"state_hash\":\"%08lx\"}",
-                        state.paused ? "paused" : "running", (unsigned long)state.tick,
-                        (long)state.pointer_x, (long)state.pointer_y,
-                        state.pointer_down ? "true" : "false", (unsigned long)state_hash(value));
+                        "{\"phase\":\"%s\",\"tick\":%lu,\"mode\":\"%s\",\"stick_active\":%s,"
+                        "\"axis_x\":%d,\"axis_y\":%d,\"hat\":%d,\"buttons\":%u,\"tracks\":%u,"
+                        "\"origin_x\":%d,\"origin_y\":%d,\"knob_x\":%d,\"knob_y\":%d,"
+                        "\"state_hash\":\"%08lx\"}",
+                        st->paused ? "paused" : "running", (unsigned long)st->tick,
+                        st->mode == APP_GAME_MODE_DPAD ? "dpad" : "stick",
+                        st->stick_active ? "true" : "false", st->axis_x, st->axis_y, (int)st->hat,
+                        (unsigned)st->buttons, (unsigned)st->tracks,
+                        (int)st->origin_x, (int)st->origin_y, (int)st->knob_x, (int)st->knob_y,
+                        (unsigned long)state_hash(value));
     return size < 0 || (size_t)size >= capacity ? -1 : size;
 }
 
 static const raylib_lite_game_module_v1_t s_module = {
     .descriptor = {
-        RAYLIB_LITE_GAME_MODULE_ABI_V1, GAME_NAME, GAME_NAME,
-        GAME_WIDTH, GAME_HEIGHT, GAME_TICK_HZ, 1
+        RAYLIB_LITE_GAME_MODULE_ABI_V1, GAME_NAME, GAME_TITLE,
+        GAME_WIDTH, GAME_HEIGHT, GAME_TICK_HZ, GAME_MAX_POINTERS
     },
     .state_size = sizeof(host_state_t),
     .initialize = initialize, .shutdown = shutdown, .input = input,

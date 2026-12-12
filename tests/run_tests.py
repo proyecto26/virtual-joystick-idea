@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
-"""Build and run the native C unit tests for the pure controller logic.
+"""Run the native C unit tests and the Host simulator replay checks.
 
-Run from the application directory: python3 tests/run_tests.py
+Run from anywhere inside an esp-mosaico-vibe workspace, with the same Python
+environment used for mosaico.py:
+
+    python3 tests/run_tests.py            # unit tests and every replay
+    python3 tests/run_tests.py --unit     # unit tests only
+
+Each replay in tests/replays/ holds the input events and a list of checkpoints.
+A checkpoint runs the headless simulator for its frame count and compares the
+listed fields of the state output.
 """
 
+import argparse
+import json
 import os
 import shutil
 import subprocess
@@ -13,23 +23,73 @@ import tempfile
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent.parent
-SOURCES = [
+WORKSPACE_CLI = PROJECT.parent.parent / "mosaico.py"
+UNIT_SOURCES = [
     "tests/test_app_pad.c",
     "components/app_pad/pad_stick.c",
 ]
 
 
-def main() -> int:
+def run_unit_tests() -> bool:
     compiler = os.environ.get("CC") or shutil.which("cc") or shutil.which("gcc")
     if not compiler:
         print("no C compiler found (set CC)", file=sys.stderr)
-        return 2
+        return False
     with tempfile.TemporaryDirectory() as work:
         binary = Path(work) / "test_app_pad"
         command = [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", str(binary)]
-        command += [str(PROJECT / source) for source in SOURCES] + ["-lm"]
+        command += [str(PROJECT / source) for source in UNIT_SOURCES] + ["-lm"]
         subprocess.run(command, check=True)
-        return subprocess.run([str(binary)]).returncode
+        return subprocess.run([str(binary)]).returncode == 0
+
+
+def simulate(scenario: Path, frames: int, state_path: Path) -> dict:
+    command = [
+        sys.executable,
+        str(WORKSPACE_CLI),
+        "game",
+        "sim",
+        "--project",
+        str(PROJECT),
+        "--headless",
+        "--frames",
+        str(frames),
+        "--scenario",
+        str(scenario),
+        "--state-output",
+        str(state_path),
+    ]
+    subprocess.run(command, check=True, stdout=subprocess.DEVNULL)
+    return json.loads(state_path.read_text(encoding="utf-8"))
+
+
+def run_replay(scenario: Path, work: Path) -> bool:
+    spec = json.loads(scenario.read_text(encoding="utf-8"))
+    passed = True
+    for checkpoint in spec.get("checkpoints", []):
+        frames = int(checkpoint["frames"])
+        state = simulate(scenario, frames, work / f"{scenario.stem}-{frames}.json")
+        for key, expected in checkpoint["expect"].items():
+            if state.get(key) != expected:
+                print(f"FAIL {scenario.name} @{frames}: {key}={state.get(key)!r}, expected {expected!r}")
+                passed = False
+    print(f"{'ok  ' if passed else 'FAIL'} {scenario.name}")
+    return passed
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--unit", action="store_true", help="run only the native unit tests")
+    args = parser.parse_args()
+    passed = run_unit_tests()
+    if not args.unit:
+        if not WORKSPACE_CLI.is_file():
+            print(f"mosaico.py not found at {WORKSPACE_CLI}", file=sys.stderr)
+            return 2
+        with tempfile.TemporaryDirectory() as work:
+            for scenario in sorted((PROJECT / "tests" / "replays").glob("*.json")):
+                passed = run_replay(scenario, Path(work)) and passed
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

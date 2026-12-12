@@ -1,0 +1,18 @@
+{
+  "description": "The stick appears under the thumb, clamps at the travel radius, recenters on release and keeps its origin inside the zone near a corner.",
+  "events": [
+    {"frame": 2, "type": "pointer", "track_id": 0, "x": 120, "y": 300, "pressed": true},
+    {"frame": 10, "type": "pointer", "track_id": 0, "x": 200, "y": 300, "pressed": true},
+    {"frame": 20, "type": "pointer", "track_id": 0, "x": 120, "y": 150, "pressed": true},
+    {"frame": 30, "type": "pointer", "track_id": 0, "x": 120, "y": 150, "pressed": false},
+    {"frame": 40, "type": "pointer", "track_id": 1, "x": 10, "y": 400, "pressed": true},
+    {"frame": 41, "type": "pointer", "track_id": 1, "x": 14, "y": 400, "pressed": true}
+  ],
+  "checkpoints": [
+    {"frames": 5, "expect": {"stick_active": true, "origin_x": 120, "origin_y": 300, "axis_x": 0, "axis_y": 0}},
+    {"frames": 15, "expect": {"axis_x": 30994, "axis_y": 0, "knob_x": 200, "hat": 3}},
+    {"frames": 25, "expect": {"axis_x": 0, "axis_y": 32767, "knob_y": 216, "hat": 1}},
+    {"frames": 35, "expect": {"stick_active": false, "axis_x": 0, "axis_y": 0, "origin_x": 128, "origin_y": 292}},
+    {"frames": 45, "expect": {"stick_active": true, "origin_x": 67, "origin_y": 348, "hat": 6, "tracks": 1}}
+  ]
+}
