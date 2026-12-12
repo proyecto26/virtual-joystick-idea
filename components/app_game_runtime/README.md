@@ -28,6 +28,10 @@ active renderer; model instances remain isolated.
 
 Project identity, viewport pixels and tick frequency (Hz) live in
 `private/game_config.h`; this directory is never exported to another component.
+Each `update` encodes the controller state into the versioned packet from
+`app_pad` (one per tick, so the stream doubles as a heartbeat). Pausing releases
+every control, sends one neutral packet and stops the stream until resumed.
+
 Keep controller rules in `app_game`, platform translation here and drawing in
 `game_view.c`. The view draws only with vector primitives and the Engine's
 built-in text: no textures or font assets. It reads the model's state and layout
