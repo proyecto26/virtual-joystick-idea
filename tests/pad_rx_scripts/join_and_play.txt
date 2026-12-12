@@ -1,0 +1,21 @@
+# Packet script for the pad_rx Host stand-in (format: components/pad_rx/README.md).
+# tests/test_pad_rx_host.c opens joining at frame 0, closes it at 10, opens it at 20.
+hz 30
+# frame  mac                sequence  flags  x      y  buttons  player
+0        02:00:00:00:00:01  1         0x02   0      0  0x0000   0   # A released: ready to join
+1        02:00:00:00:00:01  2         0x02   0      0  0x0001   1   # fresh A press: P1
+2        02:00:00:00:00:02  1         0x02   0      0  0x0001   0   # first packet holds A: no join
+3        02:00:00:00:00:02  2         0x02   0      0  0x0000   0
+4        02:00:00:00:00:02  3         0x02   0      0  0x0001   2   # released, then pressed: P2
+5        02:00:00:00:00:03  1         0x02   0      0  0x0000   0
+6        02:00:00:00:00:03  2         0x02   0      0  0x0001   0   # full: ignored
+12       02:00:00:00:00:01  3         0x02   16000  0  0x0000   1   # playing (joining closed)
+13       02:00:00:00:00:01  4         0x02   16000  0  0x0020   1   # START press
+14       02:00:00:00:00:04  1         0x02   0      0  0x0000   0   # unknown during play: ignored
+15       02:00:00:00:00:04  2         0x02   0      0  0x0001   0
+20       02:00:00:00:00:01  5         0x02   0      0  0x0010   1   # joining open: hold SELECT
+30       02:00:00:00:00:01  6         0x02   0      0  0x0010   1
+40       02:00:00:00:00:01  7         0x02   0      0  0x0010   1
+49       02:00:00:00:00:01  8         0x02   0      0  0x0010   1   # 29 frames: still P1
+50       02:00:00:00:00:01  9         0x02   0      0  0x0010   0   # 1 s held: left
+51       02:00:00:00:00:02  4         0x02   -9000  0  0x0000   1   # P2 became P1

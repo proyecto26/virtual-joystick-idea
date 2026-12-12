@@ -134,6 +134,42 @@ A Bluetooth LE HID gamepad transport is planned in
 
 ---
 
+## Receivers in games
+
+Games that follow one or two joysticks use the `pad_rx` component in
+[`components/pad_rx/`](components/pad_rx/README.md) instead of writing their
+own receiver. It decodes with the same `pad_packet.c` as the controller and
+gives each joystick a player slot:
+
+- Joining is open only when the game opens it (title screen, pause menu, game
+  over card). During play, joysticks that don't hold a slot are ignored.
+- A joystick joins with a fresh A press (seen with A released first). The join
+  press is consumed, so it doesn't also start a run. The first one to join is
+  P1, the second P2, and more are ignored.
+- Input goes neutral after 250 ms of silence and the sequence resyncs after
+  500 ms. A silent slot stays reserved for its joystick for 10 s, so a reboot
+  gets the slot back; after that it is freed the next time joining is open.
+- Holding SELECT for 1 s while joining is open leaves the slot. If P1 leaves
+  and P2 stays, P2 becomes P1.
+- Each slot reads as empty, connected or reserved, so games can show it.
+
+```c
+void pad_rx_set_enabled(bool enabled);
+void pad_rx_set_join_open(bool open);
+pad_rx_radio_t pad_rx_read_slots(pad_rx_slot_t out[PAD_RX_MAX_SLOTS]);  /* OFF, STARTING, WAITING, NO_RADIO */
+```
+
+In the Host simulator, `pad_rx_host.c` replays a packet script named by the
+`PAD_RX_SCRIPT` environment variable (one packet per line: frame, MAC,
+sequence, flags, x, y, buttons and an optional expected player), so replays can
+drive joining and play. Games vendor the component at a release tag, copying
+the files listed in `components/pad_rx/pad_rx.sha256` unchanged and checking
+them with `shasum -a 256 -c components/pad_rx/pad_rx.sha256`. The
+[component README](components/pad_rx/README.md) has the full rules, the API,
+the script format and the vendoring steps.
+
+---
+
 ## Project Structure
 
 ```
@@ -144,10 +180,14 @@ virtual_joystick/
 │   ├── app_pad/                     # Pure C: stick/d-pad math, packet encode/decode + CRC
 │   ├── app_game/                    # Controller model: layout, touch ownership, buttons, mode
 │   ├── app_game_runtime/            # Engine adapter, per-tick packet, vector drawing (game_view.c)
-│   └── app_pad_link/                # ESP-NOW broadcast (firmware) / counting stand-in (Host)
+│   ├── app_pad_link/                # ESP-NOW broadcast (firmware) / counting stand-in (Host)
+│   └── pad_rx/                      # Multi-slot receiver that games vendor (not used by the controller)
 ├── tests/
 │   ├── test_app_pad.c               # Native unit tests for the math and the packet
 │   ├── test_app_game.c              # Native unit tests for tap stretching
+│   ├── test_pad_rx.c                # Native unit tests for the receiver slots
+│   ├── test_pad_rx_host.c           # Runs the receiver's Host stand-in on a packet script
+│   ├── pad_rx_scripts/              # Packet scripts for the stand-in
 │   ├── replays/                     # Host replays with state checkpoints
 │   └── run_tests.py                 # Builds the unit tests and runs every replay
 ├── tools/
@@ -161,10 +201,11 @@ virtual_joystick/
 ```
 
 Dependencies flow `main -> app_game_runtime -> app_game -> app_pad`, with
-`app_pad_link` used only by the runtime. Each component README documents its
+`app_pad_link` used only by the runtime. `pad_rx` depends only on `app_pad` and
+nothing in the controller calls it. Each component README documents its
 contracts. The Host simulator compiles `pad_link_host.c` in place of the ESP-NOW
-link and reports `mode`, `axis_x`, `axis_y`, `hat`, `buttons`, `packet_buttons`, `tracks`, the last
-`packet` and the `link_sent` count in its state output. On-device touch latency,
+link and reports `mode`, `axis_x`, `axis_y`, `hat`, `buttons`, `packet_buttons`,
+`tracks`, the last `packet` and the `link_sent` count in its state output. On-device touch latency,
 radio range and two-board play still need checking on hardware.
 
 For an Iris UART link, build with
