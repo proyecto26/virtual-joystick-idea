@@ -6,6 +6,9 @@ state: every function is a pure computation on its arguments.
 
 - `pad_stick.h`: analog stick resolution with a radial dead zone, and the 8-way
   d-pad direction (hat) with its digital axes.
+- `pad_packet.h`: encoder/decoder and CRC for the versioned 16-byte packet the
+  transports send. The byte layout is documented in the root
+  [README](../../README.md#packet-protocol).
 
 ```c
 const pad_stick_config_t stick = {.travel_px = 84.0f, .dead_zone = 0.12f};
@@ -23,6 +26,10 @@ the knob is clamped to the ring and the direction is kept.
 
 The hat splits the circle into eight 45 degree sectors centered on the compass
 directions. Diagonals report both axes at full scale, as a physical d-pad does.
+
+Encoding writes each field byte by byte, so the bytes do not depend on the
+CPU's endianness or struct packing. Decoding checks size, magic, version, CRC
+and field ranges, and writes the output only on success.
 
 All functions are reentrant and allocation-free. Invalid configuration (NULL or
 non-positive travel) yields a centered output instead of an error. Tests live in

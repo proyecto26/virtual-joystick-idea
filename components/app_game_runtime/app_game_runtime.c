@@ -4,13 +4,33 @@
 /* Engine Host accepts source lists, not component include paths. Reference only
  * the model's public header so these translation units work on both targets. */
 #include "../app_game/include/app_game.h"
+#include "../app_pad/include/pad_packet.h"
 #include "private/game_config.h"
 #include "private/game_view.h"
 #include "raylib_lite_raylib.h"
 
 typedef struct {
     app_game_handle_t game;
+    uint16_t sequence;                 /* Sequence of the last encoded packet. */
+    uint32_t packets;                  /* Packets encoded since start, wraps. */
+    uint8_t packet[PAD_PACKET_SIZE];   /* Last encoded controller packet. */
+    bool streaming;                    /* False once the neutral packet after a pause went out. */
 } host_state_t;
+
+/* Map the model state onto the wire packet; see README.md#packet-protocol. */
+static pad_packet_state_t packet_from_state(const app_game_state_t *st, uint16_t sequence)
+{
+    pad_packet_state_t packet = {
+        .sequence = sequence,
+        .x = st->axis_x,
+        .y = st->axis_y,
+        .buttons = st->buttons,
+        .hat = (uint8_t)st->hat,
+    };
+    packet.flags |= st->mode == APP_GAME_MODE_DPAD ? PAD_PACKET_FLAG_DPAD : 0U;
+    packet.flags |= st->stick_active ? PAD_PACKET_FLAG_ACTIVE : 0U;
+    return packet;
+}
 
 static int initialize(void *value, const char *asset_root)
 {
@@ -60,7 +80,20 @@ static void input(void *value, const raylib_lite_game_input_v1_t *event)
 
 static void update(void *value)
 {
-    app_game_update(((host_state_t *)value)->game);
+    host_state_t *state = value;
+    app_game_update(state->game);
+    const app_game_state_t *st = app_game_state(state->game);
+    if (!st || (st->paused && !state->streaming)) {
+        return;
+    }
+    /* One packet per tick: a steady stream doubles as the receivers' heartbeat.
+     * Pausing releases every control, so the last packet before silence is neutral. */
+    const pad_packet_state_t packet = packet_from_state(st, (uint16_t)(state->sequence + 1U));
+    if (pad_packet_encode(&packet, state->packet, sizeof(state->packet)) == PAD_PACKET_OK) {
+        state->sequence = packet.sequence;
+        ++state->packets;
+        state->streaming = !st->paused;
+    }
 }
 
 static int render(void *value)
@@ -103,20 +136,26 @@ static int state_json(const void *value, char *output, size_t capacity)
     if (!output || !capacity) {
         return -1;
     }
-    const app_game_state_t *st = app_game_state(((const host_state_t *)value)->game);
+    const host_state_t *state = value;
+    const app_game_state_t *st = app_game_state(state->game);
     if (!st) {
         return -1;
+    }
+    char hex[PAD_PACKET_SIZE * 2 + 1];
+    for (int i = 0; i < PAD_PACKET_SIZE; ++i) {
+        snprintf(&hex[i * 2], 3, "%02x", state->packet[i]);
     }
     int size = snprintf(output, capacity,
                         "{\"phase\":\"%s\",\"tick\":%lu,\"mode\":\"%s\",\"stick_active\":%s,"
                         "\"axis_x\":%d,\"axis_y\":%d,\"hat\":%d,\"buttons\":%u,\"tracks\":%u,"
                         "\"origin_x\":%d,\"origin_y\":%d,\"knob_x\":%d,\"knob_y\":%d,"
-                        "\"state_hash\":\"%08lx\"}",
+                        "\"packets\":%lu,\"sequence\":%u,\"packet\":\"%s\",\"state_hash\":\"%08lx\"}",
                         st->paused ? "paused" : "running", (unsigned long)st->tick,
                         st->mode == APP_GAME_MODE_DPAD ? "dpad" : "stick",
                         st->stick_active ? "true" : "false", st->axis_x, st->axis_y, (int)st->hat,
                         (unsigned)st->buttons, (unsigned)st->tracks,
                         (int)st->origin_x, (int)st->origin_y, (int)st->knob_x, (int)st->knob_y,
+                        (unsigned long)state->packets, (unsigned)state->sequence, hex,
                         (unsigned long)state_hash(value));
     return size < 0 || (size_t)size >= capacity ? -1 : size;
 }

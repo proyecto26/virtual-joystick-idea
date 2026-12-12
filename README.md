@@ -34,6 +34,38 @@ overlay. These optional overlays retain the default transports. UART uses the
 UART0 console pins at 115200 baud. Separate build directories keep each generated
 `sdkconfig` independent; changing defaults does not override an existing config.
 
+## Packet protocol
+
+The controller state travels in a 16-byte packet, version 1. Multi-byte fields
+are little-endian. `components/app_pad/pad_packet.c` is the reference encoder
+and decoder, and `tests/test_app_pad.c` checks it against the example below.
+
+| Offset | Size | Field | Value |
+| --- | --- | --- | --- |
+| 0 | 2 | magic | `0x56 0x4A` (ASCII `VJ`) |
+| 2 | 1 | version | `1` |
+| 3 | 1 | flags | bit 0: d-pad mode (digital axes); bit 1: a finger is on the stick or d-pad; other bits 0 |
+| 4 | 2 | sequence | `uint16`, +1 per packet, wraps |
+| 6 | 2 | x | `int16`, -32767..32767, right positive |
+| 8 | 2 | y | `int16`, -32767..32767, **up** positive |
+| 10 | 2 | buttons | `uint16` bitmask: bit 0 A, 1 B, 2 X, 3 Y, 4 SELECT, 5 START |
+| 12 | 1 | hat | 0 centered, 1..8 = N, NE, E, SE, S, SW, W, NW |
+| 13 | 1 | reserved | 0 |
+| 14 | 2 | crc | CRC-16/CCITT-FALSE of bytes 0..13 (poly `0x1021`, init `0xFFFF`, no reflection, no final XOR) |
+
+Example: stick active, sequence `0x0102`, x = +0.5, y = full down, A and START
+held, hat E:
+
+```
+56 4A 01 02 02 01 00 40 01 80 21 00 03 00 53 AC
+```
+
+A receiver drops packets with a wrong magic, version or CRC, or with a hat
+above 8 or an axis of -32768. A future layout change bumps the version byte, so
+a version 1 receiver rejects it instead of misreading it. The stick axes are 0
+inside the dead zone and rescaled outside it; in d-pad mode they are -32767, 0
+or 32767. The hat is filled in both modes.
+
 - `components/app_game`: pure C state and gameplay rules, no graphics dependency.
 - `components/app_game_runtime`: Engine input/lifecycle adapter, rendering and JSON.
 - `components/app_game_runtime/private/game_config.h`: identity, pixel dimensions
@@ -62,7 +94,8 @@ Git, editor and hook entry files stay at the root; format rules, project policy
 and hook setup instructions live in `tools/quality/`.
 
 Host state exposes `phase`, `tick`, `mode`, `stick_active`, `axis_x`, `axis_y`,
-`hat`, `buttons`, `tracks`, the stick origin/knob positions and `state_hash` for
+`hat`, `buttons`, `tracks`, the stick origin/knob positions, the last encoded
+`packet` (hex) with its `sequence` and the `packets` count, and `state_hash` for
 automation. Every touch track is forwarded to the controller model, which
 assigns it to a control. Run `python3 tests/run_tests.py` from this directory
 for the native unit tests and the replay checks in `tests/replays/`.

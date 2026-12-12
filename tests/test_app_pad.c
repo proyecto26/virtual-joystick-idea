@@ -3,6 +3,8 @@
  * tests/run_tests.py; no Engine, firmware or graphics dependency. */
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include "../components/app_pad/include/pad_packet.h"
 #include "../components/app_pad/include/pad_stick.h"
 
 static int s_failures;
@@ -81,6 +83,74 @@ static void test_hat(void)
     CHECK(x == 0 && y == 0);
 }
 
+/* Reference packet, also printed in the README: stick active, sequence 0x0102,
+ * x = +0.5, y = full down, A and START held, hat E. */
+static const uint8_t REFERENCE[PAD_PACKET_SIZE] = {
+    0x56, 0x4A, 0x01, 0x02, 0x02, 0x01, 0x00, 0x40, 0x01, 0x80, 0x21, 0x00, 0x03, 0x00, 0x53, 0xAC,
+};
+
+static void test_packet_crc(void)
+{
+    CHECK(pad_packet_crc16((const uint8_t *)"123456789", 9) == 0x29B1);   /* Standard check value. */
+}
+
+static void test_packet_encode(void)
+{
+    const pad_packet_state_t state = {
+        .flags = PAD_PACKET_FLAG_ACTIVE, .sequence = 0x0102, .x = 16384, .y = -32767,
+        .buttons = 0x0021, .hat = PAD_HAT_E,
+    };
+    uint8_t out[PAD_PACKET_SIZE + 1] = {0};
+    CHECK(pad_packet_encode(&state, out, sizeof(out)) == PAD_PACKET_OK);
+    CHECK(memcmp(out, REFERENCE, PAD_PACKET_SIZE) == 0);
+    CHECK(pad_packet_encode(&state, out, PAD_PACKET_SIZE - 1) == PAD_PACKET_ERR_ARGUMENT);
+    CHECK(pad_packet_encode(NULL, out, sizeof(out)) == PAD_PACKET_ERR_ARGUMENT);
+    pad_packet_state_t bad = state;
+    bad.hat = 9;
+    CHECK(pad_packet_encode(&bad, out, sizeof(out)) == PAD_PACKET_ERR_FIELD);
+    bad = state;
+    bad.x = -32768;
+    CHECK(pad_packet_encode(&bad, out, sizeof(out)) == PAD_PACKET_ERR_FIELD);
+}
+
+static void test_packet_decode(void)
+{
+    pad_packet_state_t st = {0};
+    CHECK(pad_packet_decode(REFERENCE, sizeof(REFERENCE), &st) == PAD_PACKET_OK);
+    CHECK(st.flags == PAD_PACKET_FLAG_ACTIVE && st.sequence == 0x0102);
+    CHECK(st.x == 16384 && st.y == -32767 && st.buttons == 0x0021 && st.hat == PAD_HAT_E);
+
+    uint8_t copy[PAD_PACKET_SIZE];
+    memcpy(copy, REFERENCE, sizeof(copy));
+    CHECK(pad_packet_decode(copy, PAD_PACKET_SIZE - 1, &st) == PAD_PACKET_ERR_SIZE);
+    copy[7] ^= 0x01;
+    CHECK(pad_packet_decode(copy, sizeof(copy), &st) == PAD_PACKET_ERR_CRC);
+    memcpy(copy, REFERENCE, sizeof(copy));
+    copy[2] = 2;
+    CHECK(pad_packet_decode(copy, sizeof(copy), &st) == PAD_PACKET_ERR_VERSION);
+    copy[0] = 0x00;
+    CHECK(pad_packet_decode(copy, sizeof(copy), &st) == PAD_PACKET_ERR_MAGIC);
+    CHECK(pad_packet_decode(NULL, sizeof(copy), &st) == PAD_PACKET_ERR_ARGUMENT);
+}
+
+static void test_packet_round_trip(void)
+{
+    uint8_t out[PAD_PACKET_SIZE];
+    for (int i = 0; i < 2000; ++i) {
+        const pad_packet_state_t in = {
+            .flags = (uint8_t)(i & 0x03), .sequence = (uint16_t)(i * 97),
+            .x = (int16_t)((i * 331) % 65535 - 32767), .y = (int16_t)(32767 - (i * 977) % 65535),
+            .buttons = (uint16_t)(i & 0x3F), .hat = (uint8_t)(i % 9),
+        };
+        pad_packet_state_t back = {0};
+        CHECK(pad_packet_encode(&in, out, sizeof(out)) == PAD_PACKET_OK);
+        CHECK(pad_packet_decode(out, sizeof(out), &back) == PAD_PACKET_OK);
+        /* Compare fields, not bytes: struct padding is unspecified. */
+        CHECK(back.flags == in.flags && back.sequence == in.sequence && back.x == in.x);
+        CHECK(back.y == in.y && back.buttons == in.buttons && back.hat == in.hat);
+    }
+}
+
 int main(void)
 {
     test_stick_dead_zone();
@@ -88,6 +158,10 @@ int main(void)
     test_stick_clamp();
     test_stick_invalid();
     test_hat();
+    test_packet_crc();
+    test_packet_encode();
+    test_packet_decode();
+    test_packet_round_trip();
     if (s_failures) {
         fprintf(stderr, "%d check(s) failed\n", s_failures);
         return 1;

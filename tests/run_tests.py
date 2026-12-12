@@ -27,6 +27,7 @@ WORKSPACE_CLI = PROJECT.parent.parent / "mosaico.py"
 UNIT_SOURCES = [
     "tests/test_app_pad.c",
     "components/app_pad/pad_stick.c",
+    "components/app_pad/pad_packet.c",
 ]
 
 
