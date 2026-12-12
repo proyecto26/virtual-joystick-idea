@@ -1,49 +1,77 @@
-# virtual_joystick
+# Virtual Joystick
 
-A minimal Raylib Lite game: the first frame is an empty black canvas. No example
-gameplay, atlas, sounds, asset generation pipeline or game resource partition is
-included. The shared native launcher presents the RGB565 frame through the selected
-ESP-Mosaico Board and supplies touch, Iris and first-frame health handling.
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![ESP-Mosaico](https://img.shields.io/badge/ESP--Mosaico-Idea-e7352c)](https://github.com/esp-mosaico/esp-mosaico-vibe)
+[![Raylib Lite](https://img.shields.io/badge/Raylib_Lite-0.1.1-blue)](https://github.com/espressif2022/raylib-lite-engine)
+[![ESP-NOW](https://img.shields.io/badge/Transport-ESP--NOW-brightgreen)](#packet-protocol)
 
-From the workspace root:
+<p align="center">
+  <img src="docs/demo.gif" width="360" alt="Virtual Joystick running in the Host simulator: the stick circles while A and B are pressed, then the d-pad points east while X is held">
+</p>
+
+**Turn an ESP-Mosaico into a game controller.** The 480x480 touch screen becomes an analog stick (or an 8-way d-pad) with A, B, X, Y, SELECT and START, and the board broadcasts its state over ESP-NOW 30 times a second in a small, versioned packet. Drive a game on a second ESP-Mosaico, steer an ESP32 robot, or bridge it to a computer.
+
+---
+
+## Quick Start
+
+This project is an ESP-Mosaico Idea built inside an
+[esp-mosaico-vibe](https://github.com/esp-mosaico/esp-mosaico-vibe) workspace. Clone it to
+`projects/virtual_joystick` and run everything from the workspace root, with the
+workspace's pinned ESP-IDF activated for firmware builds:
 
 ```sh
+git clone https://github.com/proyecto26/virtual-joystick-idea.git projects/virtual_joystick
+
+# Browser simulator (touch with the mouse; two pointers work for stick + button)
 python mosaico.py game sim --project projects/virtual_joystick
-python mosaico.py game sim --project projects/virtual_joystick --headless --frames 120
-python mosaico.py game build --project projects/virtual_joystick
+
+# Unit tests and Host replay checks
+python projects/virtual_joystick/tests/run_tests.py
+
+# Firmware: System Update bundle for ESP-Iris
+python mosaico.py game build --project projects/virtual_joystick --target iris
+
+# Install on an ESP-Mosaico in Vibe Mode
 python mosaico.py iris system-update --project projects/virtual_joystick
 ```
 
-Run `python mosaico.py recover` before first installation on a blank or unverified
-device. New applications, changed layouts or external resources use
-`iris system-update`. The immutable Vibe Mode partitions and OTA routing are
-already configured; the engine starts Iris and accepts the image after its first
-frame. USB High-Speed remains owned by Iris. Physical input/display behavior
-still requires device validation after Host checks.
+Run `python mosaico.py recover` once before the first installation on a blank or
+unverified board. High-Speed USB stays owned by ESP-Iris; the controller uses
+only the radio.
 
-To add an Iris UART link, run from the generated project directory with ESP-IDF
-activated:
+To regenerate the animation above, run `python projects/virtual_joystick/tools/make_demo_gif.py`.
 
-```sh
-idf.py -B build-uart -D SDKCONFIG_DEFAULTS=sdkconfig.uart.defaults build
-```
+---
 
-For USB Serial/JTAG, replace `uart` with `usj` in the build directory and overlay
-filename. The game CMake helper loads its base defaults before the selected
-overlay. These optional overlays retain the default transports. UART uses the
-UART0 console pins at 115200 baud. Separate build directories keep each generated
-`sdkconfig` independent; changing defaults does not override an existing config.
+## Controls
 
-## Transport
+<p align="center">
+  <img src="docs/screenshot.png" width="320" alt="Stick mode with the A button held">
+</p>
+
+| Control | Where | Behavior |
+| --- | --- | --- |
+| Analog stick | Left half | The base appears under your thumb and returns home on release. 12% radial dead zone, output rescaled from its edge to full deflection. |
+| D-pad | Left half, after MODE | Fixed 8-way pad. Axes are -1, 0 or +1 and the hat reports the direction. |
+| A, B, X, Y | Right half | Held while the finger stays on the button; slide away to release. |
+| SELECT, START | Bottom center | Same as the face buttons. |
+| MODE | Top right | Switches between STICK and D-PAD and recenters the stick. |
+
+Each finger keeps the control it touched first, so the stick thumb never presses
+a button by sliding over it. The board tracks two touches: the stick plus one
+button. The status line under the title shows `ESP-NOW CH 1` with a dot that
+pulses while packets go out, or `NO RADIO` if Wi-Fi failed to start.
+
+---
+
+## Packet protocol
 
 The firmware broadcasts one packet per update tick (30 Hz) over ESP-NOW on
 Wi-Fi channel 1, unencrypted, to `FF:FF:FF:FF:FF:FF`. Any ESP32 with ESP-NOW on
 the same channel can receive it; filter on the sender MAC address to follow a
-single controller. Treat about 250 ms without a packet as a released controller.
-The Host simulator replaces the radio with a counter. Details live in
-`components/app_pad_link/README.md`.
-
-## Packet protocol
+single controller. Treat about 250 ms without a packet as a released
+controller. Pausing sends one neutral packet before the stream stops.
 
 The controller state travels in a 16-byte packet, version 1. Multi-byte fields
 are little-endian. `components/app_pad/pad_packet.c` is the reference encoder
@@ -75,45 +103,94 @@ a version 1 receiver rejects it instead of misreading it. The stick axes are 0
 inside the dead zone and rescaled outside it; in d-pad mode they are -32767, 0
 or 32767. The hat is filled in both modes.
 
-- `components/app_game`: pure C state and gameplay rules, no graphics dependency.
-- `components/app_game_runtime`: Engine input/lifecycle adapter, rendering and JSON.
-- `components/app_pad`: pure C stick/d-pad math and the packet encoder/decoder.
-- `components/app_pad_link`: ESP-NOW broadcast on firmware, a counting stand-in on Host.
-- `components/app_game_runtime/private/game_config.h`: identity, pixel dimensions
-  and tick frequency; never included by another component.
-- `main/game_entry.c`: selects the adapter for the unchanged Engine module ABI.
-- `game.sim.json`: explicit list of the same sources used by the Host module.
+A receiver on another ESP32 can reuse the decoder from `components/app_pad`:
 
-Dependencies flow `main -> app_game_runtime -> app_game`, with the Engine as a
-platform dependency of the runtime. The model never depends on its caller or on
-rendering. Public headers live under each component's `include/`; internal state
-and configuration stay private. Component READMEs document contracts and usage.
+```c
+#include "esp_now.h"
+#include "pad_packet.h"
 
-Keep new application components cohesive and prefixed `app_`; keep dependencies
-acyclic and entry points limited to composition/startup. Exchange handles and
-value snapshots, never extern business globals or private structures. Keep public
-API comments within three lines; put detailed contracts in the component README
-and document units/ranges beside fields. Add an
-abstraction only when a concrete independent responsibility requires it.
-Third-party code retains upstream names. Pins and workspace overrides live in
-`main/idf_component.yml` and the root CMake configuration. Apply local patches in
-a dedicated dependency checkout selected by `override_path`; never edit
-`managed_components/` in place. The prefix hook checks naming;
-code review and behavior tests establish architectural and API correctness.
+static void on_receive(const esp_now_recv_info_t *info, const uint8_t *data, int length)
+{
+    pad_packet_state_t pad;
+    if (length > 0 && pad_packet_decode(data, (size_t)length, &pad) == PAD_PACKET_OK) {
+        /* pad.x, pad.y: -32767..32767 (up is +y); pad.buttons; pad.hat */
+    }
+}
+/* After Wi-Fi is started in STA mode on channel 1: esp_now_init(); esp_now_register_recv_cb(on_receive); */
+```
 
-Git, editor and hook entry files stay at the root; format rules, project policy
-and hook setup instructions live in `tools/quality/`.
+A Bluetooth LE HID gamepad transport is planned in
+[#2](https://github.com/proyecto26/virtual-joystick-idea/issues/2).
 
-Host state exposes `phase`, `tick`, `mode`, `stick_active`, `axis_x`, `axis_y`,
-`hat`, `buttons`, `tracks`, the stick origin/knob positions, the last encoded
-`packet` (hex) with its `sequence` and the `packets` count, and `state_hash` for
-automation. Every touch track is forwarded to the controller model, which
-assigns it to a control. Run `python3 tests/run_tests.py` from this directory
-for the native unit tests and the replay checks in `tests/replays/`.
+---
 
-Host needs a C compiler and Pillow, and uses the same C renderer as firmware.
-Firmware needs the pinned workspace ESP-IDF and initialized BSP and utils.
-The CLI downloads the pinned Engine tools and Registry runtime on demand, and
-prepares missing Board Manager code before compiling; no manual `idf.py bmgr`
-step is needed. Existing product Board configurations are checked and preserved.
-Before using any other Raylib API, check the engine's supported public headers.
+## Project Structure
+
+```
+virtual_joystick/
+├── main/
+│   └── game_entry.c                 # Selects the runtime module for the Engine launcher
+├── components/
+│   ├── app_pad/                     # Pure C: stick/d-pad math, packet encode/decode + CRC
+│   ├── app_game/                    # Controller model: layout, touch ownership, buttons, mode
+│   ├── app_game_runtime/            # Engine adapter, per-tick packet, vector drawing (game_view.c)
+│   └── app_pad_link/                # ESP-NOW broadcast (firmware) / counting stand-in (Host)
+├── tests/
+│   ├── test_app_pad.c               # Native unit tests for the math and the packet
+│   ├── replays/                     # Host replays with state checkpoints
+│   └── run_tests.py                 # Builds the unit tests and runs every replay
+├── tools/
+│   ├── make_demo_gif.py             # Renders docs/demo.gif from the Host simulator
+│   └── quality/                     # Formatter, lint and hook configuration
+├── docs/                            # README media
+├── game.sim.json                    # Sources compiled by the Host simulator
+├── partitions.csv                   # Retained Vibe Mode layout (do not reshape)
+├── LICENSE
+└── README.md
+```
+
+Dependencies flow `main -> app_game_runtime -> app_game -> app_pad`, with
+`app_pad_link` used only by the runtime. Each component README documents its
+contracts. The Host simulator compiles `pad_link_host.c` in place of the ESP-NOW
+link and reports `mode`, `axis_x`, `axis_y`, `hat`, `buttons`, `tracks`, the last
+`packet` and the `link_sent` count in its state output. On-device touch latency,
+radio range and two-board play still need checking on hardware.
+
+For an Iris UART link, build with
+`idf.py -B build-uart -D SDKCONFIG_DEFAULTS=sdkconfig.uart.defaults build` from
+the project directory (use `usj` for USB Serial/JTAG). Quality hooks are
+described in `tools/quality/README.md`.
+
+---
+
+## 💜 Sponsors
+
+This project is free and open source. Sponsors help keep it maintained and growing.
+
+[**Become a Sponsor**](https://github.com/sponsors/proyecto26) | [Sponsorship Program](https://proyecto26.com/sponsors/)
+
+## 🤝 Contribution
+
+When contributing to this repository, please first discuss the change you wish to make via issue,
+email, or any other method with the owners of this repository before making a change.
+
+Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated** ❤️.
+
+You can learn more about how you can contribute to this project in the [contribution guide](https://github.com/proyecto26/.github/blob/master/CONTRIBUTING.md).
+
+## ⚖️ License
+
+This repository is available under the [MIT License](./LICENSE).
+
+Files that come from the ESP-Mosaico blank game template keep their
+`SPDX-License-Identifier: Apache-2.0` header and stay under the Apache License 2.0
+of that template. Files written for this project carry
+`SPDX-License-Identifier: MIT`.
+
+## Happy vibe coding 💯
+
+Made with ❤️ by [Proyecto 26](https://proyecto26.com) - Changing the world with small contributions.
+
+One hand can accomplish great things, but many can take you into space and beyond! 🌌
+
+Together we do more, together we are more ❤️ <img width="150px" src="https://avatars0.githubusercontent.com/u/28855608?s=200&v=4" align="right">
