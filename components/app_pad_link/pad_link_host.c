@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /* Host simulator stand-in for the ESP-NOW link, selected by game.sim.json.
+ * start() is ready at once (no background task) so replays stay deterministic.
  * It accepts every packet and counts it, so replays can check the stream. */
 #include "include/app_pad_link.h"
 
@@ -37,5 +38,5 @@ app_pad_link_stats_t app_pad_link_stats(void)
 
 const char *app_pad_link_label(void)
 {
-    return s_stats.status == APP_PAD_LINK_READY ? "SIMULATOR" : "LINK OFF";
+    return s_stats.status == APP_PAD_LINK_READY ? "SIMULATOR" : "STARTING";
 }

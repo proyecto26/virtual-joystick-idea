@@ -5,7 +5,8 @@
 typedef struct {
     const char *label;   /**< Link label for the status bar, never NULL. */
     bool ready;          /**< The radio accepts packets. */
-    uint16_t sequence;   /**< Last packet sequence; drives the activity pulse. */
+    bool degraded;       /**< Sends failed over the last second with none succeeding. */
+    uint32_t sent;       /**< Packets the radio confirmed; drives the activity pulse. */
 } game_view_link_t;
 
 /** Draw the controller from a state/layout snapshot; reads only, never mutates.

@@ -42,6 +42,10 @@ only the radio.
 
 To regenerate the animation above, run `python projects/virtual_joystick/tools/make_demo_gif.py`.
 
+Before sharing a build that changes the radio or memory use, run the on-board
+[hardware acceptance](docs/hardware-acceptance.md) gate; it also documents how to
+get a board back if a build ever drops off USB.
+
 ---
 
 ## Controls
@@ -60,7 +64,8 @@ To regenerate the animation above, run `python projects/virtual_joystick/tools/m
 
 Each finger keeps the control it touched first, so the stick thumb never presses
 a button by sliding over it. The board tracks two touches: the stick plus one
-button. The status line under the title shows `ESP-NOW CH 1` with a dot that
+button. The status line under the title shows `STARTING` while the radio comes
+up in the background after the first frame, then `ESP-NOW CH 1` with a dot that
 pulses while packets go out, or `NO RADIO` if Wi-Fi failed to start.
 
 ---

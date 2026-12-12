@@ -16,7 +16,27 @@ typedef struct {
     uint32_t packets;                  /* Packets encoded since start, wraps. */
     uint8_t packet[PAD_PACKET_SIZE];   /* Last encoded controller packet. */
     bool streaming;                    /* False once the neutral packet after a pause went out. */
+    bool link_requested;               /* The radio start was requested after the first frame. */
+    bool link_degraded;                /* Sends failed over the last window with none succeeding. */
+    uint32_t window_ticks;             /* Ticks into the current link health window. */
+    uint32_t window_sent;              /* Link counters at the start of the window. */
+    uint32_t window_failed;
 } host_state_t;
+
+/* Re-evaluate the link health once per second of ticks. */
+static void track_link_health(host_state_t *state)
+{
+    if (++state->window_ticks < GAME_TICK_HZ) {
+        return;
+    }
+    const app_pad_link_stats_t stats = app_pad_link_stats();
+    const uint32_t sent = stats.sent - state->window_sent;
+    const uint32_t failed = stats.failed - state->window_failed;
+    state->link_degraded = stats.status == APP_PAD_LINK_READY && failed > 0U && sent == 0U;
+    state->window_ticks = 0;
+    state->window_sent = stats.sent;
+    state->window_failed = stats.failed;
+}
 
 /* Map the model state onto the wire packet; see README.md#packet-protocol. */
 static pad_packet_state_t packet_from_state(const app_game_state_t *st, uint16_t sequence)
@@ -41,9 +61,6 @@ static int initialize(void *value, const char *asset_root)
     if (app_game_create(&config, &state->game) != APP_GAME_OK) {
         return -1;
     }
-    /* The controller stays usable on screen when the radio fails to start;
-     * the status bar shows the link state. */
-    (void)app_pad_link_start(NULL);
     InitWindow(GAME_WIDTH, GAME_HEIGHT, GAME_TITLE);
     SetTargetFPS(GAME_TICK_HZ);
     return 0;
@@ -100,6 +117,7 @@ static void update(void *value)
         state->streaming = !st->paused;
         (void)app_pad_link_send(state->packet, sizeof(state->packet));
     }
+    track_link_health(state);
 }
 
 static int render(void *value)
@@ -118,10 +136,19 @@ static int render(void *value)
     const game_view_link_t link = {
         .label = app_pad_link_label(),
         .ready = stats.status == APP_PAD_LINK_READY,
-        .sequence = ((host_state_t *)value)->sequence,
+        .degraded = ((host_state_t *)value)->link_degraded,
+        .sent = stats.sent,
     };
     game_view_draw(app_game_state(game), app_game_layout(game), &link, GAME_WIDTH, GAME_HEIGHT);
     EndDrawing();
+    host_state_t *state = value;
+    if (!state->link_requested) {
+        /* Start the radio only after the first frame is submitted, and in the
+         * background: ESP-Iris marks the image healthy on the first present and
+         * must never wait for Wi-Fi. The controller keeps working without it. */
+        state->link_requested = true;
+        (void)app_pad_link_start(NULL);
+    }
     return 0;
 }
 
@@ -162,14 +189,15 @@ static int state_json(const void *value, char *output, size_t capacity)
                         "\"axis_x\":%d,\"axis_y\":%d,\"hat\":%d,\"buttons\":%u,\"tracks\":%u,"
                         "\"origin_x\":%d,\"origin_y\":%d,\"knob_x\":%d,\"knob_y\":%d,"
                         "\"packets\":%lu,\"sequence\":%u,\"packet\":\"%s\",\"link\":\"%s\",\"link_sent\":%lu,"
-                        "\"state_hash\":\"%08lx\"}",
+                        "\"link_failed\":%lu,\"link_degraded\":%s,\"state_hash\":\"%08lx\"}",
                         st->paused ? "paused" : "running", (unsigned long)st->tick,
                         st->mode == APP_GAME_MODE_DPAD ? "dpad" : "stick",
                         st->stick_active ? "true" : "false", st->axis_x, st->axis_y, (int)st->hat,
                         (unsigned)st->buttons, (unsigned)st->tracks,
                         (int)st->origin_x, (int)st->origin_y, (int)st->knob_x, (int)st->knob_y,
                         (unsigned long)state->packets, (unsigned)state->sequence, hex, app_pad_link_label(),
-                        (unsigned long)app_pad_link_stats().sent,
+                        (unsigned long)app_pad_link_stats().sent, (unsigned long)app_pad_link_stats().failed,
+                        state->link_degraded ? "true" : "false",
                         (unsigned long)state_hash(value));
     return size < 0 || (size_t)size >= capacity ? -1 : size;
 }
