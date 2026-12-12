@@ -12,7 +12,7 @@
     {"frames": 5, "expect": {"stick_active": true, "origin_x": 120, "origin_y": 300, "axis_x": 0, "axis_y": 0}},
     {"frames": 15, "expect": {"axis_x": 30994, "axis_y": 0, "knob_x": 200, "hat": 3}},
     {"frames": 25, "expect": {"axis_x": 0, "axis_y": 32767, "knob_y": 216, "hat": 1}},
-    {"frames": 35, "expect": {"stick_active": false, "axis_x": 0, "axis_y": 0, "origin_x": 128, "origin_y": 292}},
+    {"frames": 35, "expect": {"stick_active": false, "axis_x": 0, "axis_y": 0, "origin_x": 128, "origin_y": 240}},
     {"frames": 45, "expect": {"stick_active": true, "origin_x": 100, "origin_y": 315, "hat": 6, "tracks": 1}}
   ]
 }

@@ -11,7 +11,7 @@ app_game_handle_t pad = NULL;
 const app_game_config_t config = {480, 480}; /* pixels */
 if (app_game_create(&config, &pad) == APP_GAME_OK) {
     app_game_set_pointer(pad, 0, 120, 300, true);   /* track 0 grabs the stick */
-    app_game_set_pointer(pad, 1, 356, 356, true);   /* track 1 holds A */
+    app_game_set_pointer(pad, 1, 356, 304, true);   /* track 1 holds A */
     app_game_update(pad);                           /* one fixed tick */
     const app_game_state_t *st = app_game_state(pad);
     (void)st->axis_x; (void)st->buttons;
