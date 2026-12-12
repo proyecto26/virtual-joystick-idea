@@ -34,6 +34,15 @@ overlay. These optional overlays retain the default transports. UART uses the
 UART0 console pins at 115200 baud. Separate build directories keep each generated
 `sdkconfig` independent; changing defaults does not override an existing config.
 
+## Transport
+
+The firmware broadcasts one packet per update tick (30 Hz) over ESP-NOW on
+Wi-Fi channel 1, unencrypted, to `FF:FF:FF:FF:FF:FF`. Any ESP32 with ESP-NOW on
+the same channel can receive it; filter on the sender MAC address to follow a
+single controller. Treat about 250 ms without a packet as a released controller.
+The Host simulator replaces the radio with a counter. Details live in
+`components/app_pad_link/README.md`.
+
 ## Packet protocol
 
 The controller state travels in a 16-byte packet, version 1. Multi-byte fields
@@ -68,6 +77,8 @@ or 32767. The hat is filled in both modes.
 
 - `components/app_game`: pure C state and gameplay rules, no graphics dependency.
 - `components/app_game_runtime`: Engine input/lifecycle adapter, rendering and JSON.
+- `components/app_pad`: pure C stick/d-pad math and the packet encoder/decoder.
+- `components/app_pad_link`: ESP-NOW broadcast on firmware, a counting stand-in on Host.
 - `components/app_game_runtime/private/game_config.h`: identity, pixel dimensions
   and tick frequency; never included by another component.
 - `main/game_entry.c`: selects the adapter for the unchanged Engine module ABI.

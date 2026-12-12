@@ -2,6 +2,13 @@
 #pragma once
 #include "../../app_game/include/app_game.h"
 
+typedef struct {
+    const char *label;   /**< Link label for the status bar, never NULL. */
+    bool ready;          /**< The radio accepts packets. */
+    uint16_t sequence;   /**< Last packet sequence; drives the activity pulse. */
+} game_view_link_t;
+
 /** Draw the controller from a state/layout snapshot; reads only, never mutates.
  * Call between BeginDrawing() and EndDrawing() on the render loop. */
-void game_view_draw(const app_game_state_t *state, const app_game_layout_t *layout, int width, int height);
+void game_view_draw(const app_game_state_t *state, const app_game_layout_t *layout, const game_view_link_t *link,
+                    int width, int height);
