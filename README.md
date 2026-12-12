@@ -61,11 +61,11 @@ code review and behavior tests establish architectural and API correctness.
 Git, editor and hook entry files stay at the root; format rules, project policy
 and hook setup instructions live in `tools/quality/`.
 
-Host state exposes `phase`, `tick`, `pointer_x`, `pointer_y`, `pointer_down` and
-`state_hash` for automation. Touch/pointer input records coordinates without
-drawing a cursor. Pause/resume/reset are wired for Host controls and replay;
-there are no gameplay keyboard bindings yet. Add each new input behavior to the
-shared model and map it from the device and Host adapters.
+Host state exposes `phase`, `tick`, `mode`, `stick_active`, `axis_x`, `axis_y`,
+`hat`, `buttons`, `tracks`, the stick origin/knob positions and `state_hash` for
+automation. Every touch track is forwarded to the controller model, which
+assigns it to a control. Run `python3 tests/run_tests.py` from this directory
+for the native unit tests and the replay checks in `tests/replays/`.
 
 Host needs a C compiler and Pillow, and uses the same C renderer as firmware.
 Firmware needs the pinned workspace ESP-IDF and initialized BSP and utils.

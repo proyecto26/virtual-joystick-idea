@@ -1,0 +1,20 @@
+{
+  "description": "Stick and a face button held together; a stick finger never presses buttons; slide-off releases; pause drops every hold.",
+  "events": [
+    {"frame": 2, "type": "pointer", "track_id": 0, "x": 100, "y": 300, "pressed": true},
+    {"frame": 4, "type": "pointer", "track_id": 1, "x": 356, "y": 356, "pressed": true},
+    {"frame": 10, "type": "pointer", "track_id": 0, "x": 420, "y": 300, "pressed": true},
+    {"frame": 20, "type": "pointer", "track_id": 1, "x": 356, "y": 420, "pressed": true},
+    {"frame": 30, "type": "pointer", "track_id": 1, "x": 356, "y": 420, "pressed": false},
+    {"frame": 32, "type": "pointer", "track_id": 2, "x": 280, "y": 446, "pressed": true},
+    {"frame": 34, "type": "pointer", "track_id": 3, "x": 356, "y": 228, "pressed": true},
+    {"frame": 40, "type": "pause"}
+  ],
+  "checkpoints": [
+    {"frames": 8, "expect": {"stick_active": true, "buttons": 1, "tracks": 2}},
+    {"frames": 15, "expect": {"buttons": 1, "axis_x": 32767, "axis_y": 0, "knob_x": 184}},
+    {"frames": 25, "expect": {"buttons": 0, "tracks": 2}},
+    {"frames": 36, "expect": {"buttons": 40, "tracks": 3}},
+    {"frames": 45, "expect": {"phase": "paused", "buttons": 0, "tracks": 0, "stick_active": false}}
+  ]
+}
