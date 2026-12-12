@@ -1,0 +1,22 @@
+{
+  "description": "A tap that starts and ends within one frame still goes out in two packets, and two taps within one frame go out as two presses with a released packet between them. buttons is the finger, packet_buttons what each packet carries.",
+  "events": [
+    {"frame": 5, "type": "pointer", "track_id": 1, "x": 356, "y": 304, "pressed": true},
+    {"frame": 5, "type": "pointer", "track_id": 1, "x": 356, "y": 304, "pressed": false},
+    {"frame": 10, "type": "pointer", "track_id": 1, "x": 420, "y": 240, "pressed": true},
+    {"frame": 10, "type": "pointer", "track_id": 1, "x": 420, "y": 240, "pressed": false},
+    {"frame": 10, "type": "pointer", "track_id": 1, "x": 420, "y": 240, "pressed": true},
+    {"frame": 10, "type": "pointer", "track_id": 1, "x": 420, "y": 240, "pressed": false}
+  ],
+  "checkpoints": [
+    {"frames": 6, "expect": {"buttons": 0, "packet_buttons": 1, "packet": "564a0100060000000000010000007792"}},
+    {"frames": 7, "expect": {"buttons": 0, "packet_buttons": 1}},
+    {"frames": 8, "expect": {"packet_buttons": 0}},
+    {"frames": 11, "expect": {"buttons": 0, "packet_buttons": 2}},
+    {"frames": 12, "expect": {"packet_buttons": 2}},
+    {"frames": 13, "expect": {"packet_buttons": 0}},
+    {"frames": 14, "expect": {"packet_buttons": 2}},
+    {"frames": 15, "expect": {"packet_buttons": 2}},
+    {"frames": 16, "expect": {"packet_buttons": 0}}
+  ]
+}

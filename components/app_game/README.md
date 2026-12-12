@@ -41,6 +41,23 @@ button.
   visual feedback.
 - MODE toggles on touch-down and recenters the stick.
 
+## Tap stretching
+
+`buttons` is what the fingers hold right now, for the view. `packet_buttons` is
+what the packet of the current tick carries, resolved by `app_game_update()`:
+
+- A press is counted when the touch changes, not when the tick samples the
+  state, so a tap that starts and ends between two ticks is still sent.
+- Each press stays in `packet_buttons` for at least `APP_GAME_PRESS_MIN_TICKS`
+  (2) packets, about 66 ms at 30 Hz, so one lost packet can't hide it. A longer
+  hold stays down while the finger does and releases on the first tick after it
+  lifts, with no added delay.
+- A second press of the same button while the first is still being sent waits
+  for one released packet, so two quick taps arrive as two presses. Up to
+  `APP_GAME_PRESS_QUEUE` presses per button are remembered between ticks.
+- Pausing and reset drop presses that were not sent, so the packet sent on
+  pause stays neutral.
+
 ## Contracts
 
 The creator owns the handle and serializes every call on one loop. Config is
@@ -54,4 +71,5 @@ every touch and returns to stick mode with the tick at zero. Ticks wrap modulo
 `min(width, height) / 480`.
 
 Rendering and transports read the state and layout and never reach into the
-private struct. Behavior is covered by the Host replays in `tests/replays/`.
+private struct. Behavior is covered by `tests/test_app_game.c` and the Host replays in
+`tests/replays/`.

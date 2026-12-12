@@ -30,11 +30,19 @@ typedef struct {
     bool inside;       /* Button owners: finger within the hold radius. */
 } track_t;
 
+/* Tap stretching for one button: presses are counted when the touch changes,
+ * then played out one per packet run, so a tap between two ticks still goes out. */
+typedef struct {
+    uint8_t queued;    /* Presses seen on touch that have not been sent yet. */
+    uint8_t hold;      /* Ticks the press being sent must still stay down. */
+} press_latch_t;
+
 struct app_game {
     app_game_config_t config;
     app_game_layout_t layout;
     app_game_state_t state;
     track_t tracks[APP_GAME_MAX_TRACKS];
+    press_latch_t latch[APP_GAME_BUTTON_COUNT];
 };
 
 static float clampf(float v, float lo, float hi)
@@ -145,6 +153,9 @@ static void refresh_buttons(app_game_handle_t game)
     for (int b = 0; b < APP_GAME_BUTTON_COUNT; ++b) {
         if (pressed & (1U << b)) {
             st->press_tick[b] = st->tick;
+            if (game->latch[b].queued < APP_GAME_PRESS_QUEUE) {
+                ++game->latch[b].queued;
+            }
         }
     }
     st->buttons = held;
@@ -185,6 +196,32 @@ static void touch_down(app_game_handle_t game, track_t *t, float x, float y)
     }
 }
 
+/* Resolve the buttons sent this tick. A press goes out for at least
+ * APP_GAME_PRESS_MIN_TICKS packets, then stays while the finger holds it. A
+ * queued press waits for one released packet, so two taps stay two presses. */
+static void latch_buttons(app_game_handle_t game)
+{
+    app_game_state_t *st = &game->state;
+    uint16_t out = 0;
+    for (int b = 0; b < APP_GAME_BUTTON_COUNT; ++b) {
+        press_latch_t *latch = &game->latch[b];
+        const uint16_t bit = (uint16_t)(1U << b);
+        bool down;
+        if (st->packet_buttons & bit) {
+            down = latch->hold > 0 || ((st->buttons & bit) && latch->queued == 0);
+            latch->hold = latch->hold > 0 ? (uint8_t)(latch->hold - 1U) : 0U;
+        } else {
+            down = latch->queued > 0;
+            if (down) {
+                --latch->queued;
+                latch->hold = APP_GAME_PRESS_MIN_TICKS - 1;
+            }
+        }
+        out |= down ? bit : 0U;
+    }
+    st->packet_buttons = out;
+}
+
 static void release_all(app_game_handle_t game)
 {
     for (int i = 0; i < APP_GAME_MAX_TRACKS; ++i) {
@@ -192,6 +229,13 @@ static void release_all(app_game_handle_t game)
     }
     center_stick(game);
     refresh_buttons(game);
+    /* Pause and reset send a neutral packet: drop presses not sent yet. */
+    for (int b = 0; b < APP_GAME_BUTTON_COUNT; ++b) {
+        game->latch[b] = (press_latch_t) {
+            0
+        };
+    }
+    game->state.packet_buttons = 0;
 }
 
 app_game_err_t app_game_create(const app_game_config_t *config, app_game_handle_t *ret_handle)
@@ -298,6 +342,7 @@ void app_game_update(app_game_handle_t game)
 {
     if (game && !game->state.paused) {
         ++game->state.tick;
+        latch_buttons(game);
     }
 }
 

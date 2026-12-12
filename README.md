@@ -78,6 +78,11 @@ the same channel can receive it; filter on the sender MAC address to follow a
 single controller. Treat about 250 ms without a packet as a released
 controller. Pausing sends one neutral packet before the stream stops.
 
+Broadcast has no retries, so every button press is held in the sent state for
+at least 2 consecutive packets (about 66 ms), even a tap shorter than one tick.
+Two quick taps arrive as two presses with a released packet between them. A
+receiver that latches presses (bit went from 0 to 1) sees each tap once.
+
 The controller state travels in a 16-byte packet, version 1. Multi-byte fields
 are little-endian. `components/app_pad/pad_packet.c` is the reference encoder
 and decoder, and `tests/test_app_pad.c` checks it against the example below.
@@ -142,6 +147,7 @@ virtual_joystick/
 │   └── app_pad_link/                # ESP-NOW broadcast (firmware) / counting stand-in (Host)
 ├── tests/
 │   ├── test_app_pad.c               # Native unit tests for the math and the packet
+│   ├── test_app_game.c              # Native unit tests for tap stretching
 │   ├── replays/                     # Host replays with state checkpoints
 │   └── run_tests.py                 # Builds the unit tests and runs every replay
 ├── tools/
@@ -157,7 +163,7 @@ virtual_joystick/
 Dependencies flow `main -> app_game_runtime -> app_game -> app_pad`, with
 `app_pad_link` used only by the runtime. Each component README documents its
 contracts. The Host simulator compiles `pad_link_host.c` in place of the ESP-NOW
-link and reports `mode`, `axis_x`, `axis_y`, `hat`, `buttons`, `tracks`, the last
+link and reports `mode`, `axis_x`, `axis_y`, `hat`, `buttons`, `packet_buttons`, `tracks`, the last
 `packet` and the `link_sent` count in its state output. On-device touch latency,
 radio range and two-board play still need checking on hardware.
 

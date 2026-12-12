@@ -30,7 +30,8 @@ Project identity, viewport pixels and tick frequency (Hz) live in
 `private/game_config.h`; this directory is never exported to another component.
 After the first rendered frame, `render` asks `app_pad_link` to start the
 radio in the background; nothing before the first frame waits on Wi-Fi. Each
-`update` encodes the controller state into the versioned packet from
+`update` encodes the controller state (with `packet_buttons`, the stretched
+presses) into the versioned packet from
 `app_pad` (one per tick, so the stream doubles as a heartbeat). Pausing releases
 every control, sends one neutral packet and stops the stream until resumed.
 
