@@ -2,15 +2,15 @@
   "description": "MODE switches to the 8-way d-pad at a fixed origin, reports the hat with digital axes, and switches back.",
   "events": [
     {"frame": 2, "type": "tap", "track_id": 0, "x": 400, "y": 30},
-    {"frame": 6, "type": "pointer", "track_id": 0, "x": 188, "y": 232, "pressed": true},
-    {"frame": 12, "type": "pointer", "track_id": 0, "x": 128, "y": 360, "pressed": true},
-    {"frame": 18, "type": "pointer", "track_id": 0, "x": 132, "y": 296, "pressed": true},
-    {"frame": 24, "type": "pointer", "track_id": 0, "x": 132, "y": 296, "pressed": false},
+    {"frame": 6, "type": "pointer", "track_id": 0, "x": 188, "y": 180, "pressed": true},
+    {"frame": 12, "type": "pointer", "track_id": 0, "x": 128, "y": 308, "pressed": true},
+    {"frame": 18, "type": "pointer", "track_id": 0, "x": 132, "y": 244, "pressed": true},
+    {"frame": 24, "type": "pointer", "track_id": 0, "x": 132, "y": 244, "pressed": false},
     {"frame": 28, "type": "tap", "track_id": 1, "x": 400, "y": 30}
   ],
   "checkpoints": [
     {"frames": 4, "expect": {"mode": "dpad", "stick_active": false}},
-    {"frames": 9, "expect": {"origin_x": 128, "origin_y": 292, "hat": 2, "axis_x": 32767, "axis_y": 32767}},
+    {"frames": 9, "expect": {"origin_x": 128, "origin_y": 240, "hat": 2, "axis_x": 32767, "axis_y": 32767}},
     {"frames": 15, "expect": {"hat": 5, "axis_x": 0, "axis_y": -32767}},
     {"frames": 21, "expect": {"hat": 0, "axis_x": 0, "axis_y": 0, "stick_active": true}},
     {"frames": 32, "expect": {"mode": "stick", "stick_active": false}}

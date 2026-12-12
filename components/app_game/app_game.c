@@ -6,6 +6,8 @@
 
 #define REFERENCE_SIZE    480.0f
 #define STICK_TRAVEL      84.0f
+/* Vertical center of the stick and face buttons at the 480 px reference size. */
+#define CONTROLS_CENTER_Y 240.0f
 #define STICK_KNOB        36.0f
 #define STICK_DEAD_ZONE   0.12f
 /* A floating origin stays this multiple of travel away from the zone edges, so the base ring stays on screen. */
@@ -59,15 +61,16 @@ static void build_layout(app_game_layout_t *l, float width, float height)
         .scale = s,
         .top_bar = 60.0f * s,
         .stick_zone = {0.0f, 64.0f * s, cx, 352.0f * s},
-        .stick_home = {128.0f * s, 292.0f * s, STICK_TRAVEL * s},
+        /* Centered between the header (60) and the SELECT/START row (416). */
+        .stick_home = {128.0f * s, CONTROLS_CENTER_Y * s, STICK_TRAVEL * s},
         .knob_radius = STICK_KNOB * s,
         .dead_zone = STICK_DEAD_ZONE,
         .mode_button = {width - 128.0f * s, 14.0f * s, 92.0f * s, 34.0f * s},
         .face = {
-            [APP_GAME_BUTTON_A] = {width - 124.0f * s, 356.0f * s, 32.0f * s},
-            [APP_GAME_BUTTON_B] = {width - 60.0f * s, 292.0f * s, 32.0f * s},
-            [APP_GAME_BUTTON_X] = {width - 188.0f * s, 292.0f * s, 32.0f * s},
-            [APP_GAME_BUTTON_Y] = {width - 124.0f * s, 228.0f * s, 32.0f * s},
+            [APP_GAME_BUTTON_A] = {width - 124.0f * s, (CONTROLS_CENTER_Y + 64.0f) * s, 32.0f * s},
+            [APP_GAME_BUTTON_B] = {width - 60.0f * s, CONTROLS_CENTER_Y * s, 32.0f * s},
+            [APP_GAME_BUTTON_X] = {width - 188.0f * s, CONTROLS_CENTER_Y * s, 32.0f * s},
+            [APP_GAME_BUTTON_Y] = {width - 124.0f * s, (CONTROLS_CENTER_Y - 64.0f) * s, 32.0f * s},
         },
         .pill = {
             {cx - 78.0f * s, 432.0f * s, 70.0f * s, 28.0f * s},
