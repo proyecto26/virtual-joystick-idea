@@ -1,5 +1,5 @@
 {
-  "description": "One packet per tick carries the stick, buttons, hat and flags; pausing sends one neutral packet and stops the stream. Expected bytes were computed independently from the README layout.",
+  "description": "One packet per tick carries the stick, buttons, hat and flags; pausing sends one neutral packet and stops the stream. Expected bytes were computed independently from the README layout. Headless runs render only the final frame, and the radio starts only after the first rendered frame, so the link has sent nothing.",
   "events": [
     {"frame": 2, "type": "pointer", "track_id": 0, "x": 100, "y": 300, "pressed": true},
     {"frame": 3, "type": "pointer", "track_id": 0, "x": 400, "y": 300, "pressed": true},
@@ -7,7 +7,7 @@
     {"frame": 12, "type": "pause"}
   ],
   "checkpoints": [
-    {"frames": 10, "expect": {"packets": 10, "sequence": 10, "link": "SIMULATOR", "link_sent": 10, "packet": "564a01020a00ff7f000020000300d45b"}},
-    {"frames": 20, "expect": {"phase": "paused", "packets": 13, "sequence": 13, "link_sent": 13, "packet": "564a01000d000000000000000000471f"}}
+    {"frames": 10, "expect": {"packets": 10, "sequence": 10, "link": "SIMULATOR", "link_sent": 0, "packet": "564a01020a00ff7f000020000300d45b"}},
+    {"frames": 20, "expect": {"phase": "paused", "packets": 13, "sequence": 13, "link_sent": 0, "packet": "564a01000d000000000000000000471f"}}
   ]
 }

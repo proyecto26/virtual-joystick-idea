@@ -16,6 +16,7 @@ typedef struct {
     uint32_t packets;                  /* Packets encoded since start, wraps. */
     uint8_t packet[PAD_PACKET_SIZE];   /* Last encoded controller packet. */
     bool streaming;                    /* False once the neutral packet after a pause went out. */
+    bool link_requested;               /* The radio start was requested after the first frame. */
 } host_state_t;
 
 /* Map the model state onto the wire packet; see README.md#packet-protocol. */
@@ -41,9 +42,6 @@ static int initialize(void *value, const char *asset_root)
     if (app_game_create(&config, &state->game) != APP_GAME_OK) {
         return -1;
     }
-    /* The controller stays usable on screen when the radio fails to start;
-     * the status bar shows the link state. */
-    (void)app_pad_link_start(NULL);
     InitWindow(GAME_WIDTH, GAME_HEIGHT, GAME_TITLE);
     SetTargetFPS(GAME_TICK_HZ);
     return 0;
@@ -122,6 +120,14 @@ static int render(void *value)
     };
     game_view_draw(app_game_state(game), app_game_layout(game), &link, GAME_WIDTH, GAME_HEIGHT);
     EndDrawing();
+    host_state_t *state = value;
+    if (!state->link_requested) {
+        /* Start the radio only after the first frame is submitted, and in the
+         * background: ESP-Iris marks the image healthy on the first present and
+         * must never wait for Wi-Fi. The controller keeps working without it. */
+        state->link_requested = true;
+        (void)app_pad_link_start(NULL);
+    }
     return 0;
 }
 
