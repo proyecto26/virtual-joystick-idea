@@ -1,0 +1,40 @@
+{
+  "description": "Tour used for the README animation: stick circle with A/B, then the d-pad with X and START.",
+  "events": [
+    {"frame": 4, "type": "pointer", "track_id": 0, "x": 128, "y": 292, "pressed": true},
+    {"frame": 6, "type": "pointer", "track_id": 0, "x": 198, "y": 292, "pressed": true},
+    {"frame": 9, "type": "pointer", "track_id": 0, "x": 189, "y": 257, "pressed": true},
+    {"frame": 12, "type": "pointer", "track_id": 0, "x": 163, "y": 231, "pressed": true},
+    {"frame": 15, "type": "pointer", "track_id": 0, "x": 128, "y": 222, "pressed": true},
+    {"frame": 18, "type": "pointer", "track_id": 0, "x": 93, "y": 231, "pressed": true},
+    {"frame": 20, "type": "pointer", "track_id": 1, "x": 356, "y": 356, "pressed": true},
+    {"frame": 21, "type": "pointer", "track_id": 0, "x": 67, "y": 257, "pressed": true},
+    {"frame": 24, "type": "pointer", "track_id": 0, "x": 58, "y": 292, "pressed": true},
+    {"frame": 27, "type": "pointer", "track_id": 0, "x": 67, "y": 327, "pressed": true},
+    {"frame": 30, "type": "pointer", "track_id": 0, "x": 93, "y": 353, "pressed": true},
+    {"frame": 30, "type": "pointer", "track_id": 1, "x": 356, "y": 356, "pressed": false},
+    {"frame": 33, "type": "pointer", "track_id": 0, "x": 128, "y": 362, "pressed": true},
+    {"frame": 34, "type": "pointer", "track_id": 1, "x": 420, "y": 292, "pressed": true},
+    {"frame": 36, "type": "pointer", "track_id": 0, "x": 163, "y": 353, "pressed": true},
+    {"frame": 39, "type": "pointer", "track_id": 0, "x": 189, "y": 327, "pressed": true},
+    {"frame": 42, "type": "pointer", "track_id": 0, "x": 128, "y": 292, "pressed": false},
+    {"frame": 44, "type": "pointer", "track_id": 1, "x": 420, "y": 292, "pressed": false},
+    {"frame": 50, "type": "tap", "track_id": 0, "x": 400, "y": 30},
+    {"frame": 56, "type": "pointer", "track_id": 0, "x": 128, "y": 220, "pressed": true},
+    {"frame": 64, "type": "pointer", "track_id": 0, "x": 190, "y": 230, "pressed": true},
+    {"frame": 70, "type": "pointer", "track_id": 1, "x": 292, "y": 292, "pressed": true},
+    {"frame": 72, "type": "pointer", "track_id": 0, "x": 200, "y": 292, "pressed": true},
+    {"frame": 80, "type": "pointer", "track_id": 0, "x": 128, "y": 360, "pressed": true},
+    {"frame": 84, "type": "pointer", "track_id": 1, "x": 292, "y": 292, "pressed": false},
+    {"frame": 88, "type": "pointer", "track_id": 0, "x": 128, "y": 360, "pressed": false},
+    {"frame": 92, "type": "pointer", "track_id": 1, "x": 284, "y": 446, "pressed": true},
+    {"frame": 100, "type": "pointer", "track_id": 1, "x": 284, "y": 446, "pressed": false},
+    {"frame": 106, "type": "tap", "track_id": 0, "x": 400, "y": 30}
+  ],
+  "checkpoints": [
+    {"frames": 24, "expect": {"mode": "stick", "stick_active": true, "buttons": 1, "tracks": 2}},
+    {"frames": 75, "expect": {"mode": "dpad", "hat": 3, "buttons": 4}},
+    {"frames": 95, "expect": {"mode": "dpad", "hat": 0, "buttons": 32}},
+    {"frames": 112, "expect": {"mode": "stick", "buttons": 0, "tracks": 0}}
+  ]
+}
