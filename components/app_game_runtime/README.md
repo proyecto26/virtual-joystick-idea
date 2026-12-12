@@ -28,8 +28,11 @@ active renderer; model instances remain isolated.
 
 Project identity, viewport pixels and tick frequency (Hz) live in
 `private/game_config.h`; this directory is never exported to another component.
-Keep gameplay in `app_game`, platform translation and drawing here. Introduce a
-separate renderer only when its independent responsibility warrants it.
+Keep controller rules in `app_game`, platform translation here and drawing in
+`game_view.c`. The view draws only with vector primitives and the Engine's
+built-in text: no textures or font assets. It reads the model's state and layout
+and never changes them; press and mode feedback is derived from the tick of the
+last change, so replays render deterministically.
 
 The current Engine Host runner accepts source lists but cannot declare component
 include directories. Source files therefore reference application **public**
