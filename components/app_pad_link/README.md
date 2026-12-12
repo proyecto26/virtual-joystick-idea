@@ -53,11 +53,26 @@ without a radio. The firmware CMake file never compiles it.
 
 The radio is one per chip, so the link is a process-wide singleton owned by
 the game runtime. `start`, `stop`, `send`, `stats` and `label` are called from
-the game loop only. The start task fills the channel, label and radio handles
-and then publishes the status with release ordering; the game loop reads the
-status with acquire ordering before using them. The ESP-NOW send callback runs
-in the Wi-Fi task and only updates atomic counters. The runtime requests the
-start after its first rendered frame and stops the link from `shutdown`; stop
-cancels a pending start and waits up to 3 s for a start in progress. The status
-bar label is `STARTING` until the task finishes, then `ESP-NOW CH 1` or
-`NO RADIO`.
+the game loop only.
+
+- Ownership: while a start task exists (`worker_active`), it owns the Wi-Fi,
+  netif and ESP-NOW handles; once it exits, the game loop owns them. The task
+  fills the channel and label, publishes the status with release ordering, then
+  clears `worker_active` and gives `start_done` exactly once. `start` drains
+  any old completion token before creating a task, so `stop` only waits for the
+  current one.
+- Cancel: `stop` sets a cancel flag and waits up to 3 s. The start task checks
+  the flag after every init step, and if it is set it releases whatever it
+  acquired and publishes `OFF` itself, even after `stop` gave up waiting. A
+  timed-out stop shows `STOPPING`, logs a warning and counts `stop_timeouts`.
+  `start` refuses to run while an earlier task is still alive.
+- Failure: if the semaphore or the task cannot be created, `start` publishes
+  `ERROR` and the label shows `NO RADIO`.
+- Labels: `STARTING`, `ESP-NOW CH 1`, `NO RADIO` or `STOPPING`. The runtime adds
+  `ESP-NOW TX FAILING` when a whole second of sends failed with none
+  succeeding, and pulses the status dot with confirmed sends only.
+
+The ESP-NOW send callback runs in the Wi-Fi task and only updates atomic
+counters. The runtime requests the start after its first rendered frame and
+stops the link from `shutdown`. See `docs/hardware-acceptance.md` for the
+on-board gate this design requires.

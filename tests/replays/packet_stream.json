@@ -7,7 +7,7 @@
     {"frame": 12, "type": "pause"}
   ],
   "checkpoints": [
-    {"frames": 10, "expect": {"packets": 10, "sequence": 10, "link": "SIMULATOR", "link_sent": 0, "packet": "564a01020a00ff7f000020000300d45b"}},
+    {"frames": 10, "expect": {"packets": 10, "sequence": 10, "link": "SIMULATOR", "link_sent": 0, "link_failed": 0, "link_degraded": false, "packet": "564a01020a00ff7f000020000300d45b"}},
     {"frames": 20, "expect": {"phase": "paused", "packets": 13, "sequence": 13, "link_sent": 0, "packet": "564a01000d000000000000000000471f"}}
   ]
 }

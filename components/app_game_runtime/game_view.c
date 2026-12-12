@@ -64,10 +64,13 @@ static void draw_top_bar(const app_game_state_t *st, const app_game_layout_t *l,
     DrawRectangle(0, 0, width, (int)l->top_bar, BAR);
     DrawRectangle(0, (int)l->top_bar - 2, width, 2, LINE);
     DrawText("VIRTUAL JOYSTICK", (int)(32.0f * s), (int)(12.0f * s), (int)(18.0f * s), TEXT);
-    /* Link dot pulses with the packet sequence while the radio is up. */
-    const float pulse = link->ready ? 0.45f + 0.55f * (float)(link->sequence % 16U) / 15.0f : 1.0f;
-    DrawCircleV(v2(38.0f * s, 43.0f * s), 5.0f * s, Fade(link->ready ? LINK_OK : LINK_DOWN, pulse));
-    DrawText(link->label, (int)(50.0f * s), (int)(37.0f * s), (int)(12.0f * s), link->ready ? TEXT_DIM : LINK_DOWN);
+    /* The dot pulses only with packets the radio confirmed as sent; it turns red
+     * when the radio is down or every recent send failed. */
+    const bool healthy = link->ready && !link->degraded;
+    const float pulse = healthy ? 0.45f + 0.55f * (float)(link->sent % 16U) / 15.0f : 1.0f;
+    DrawCircleV(v2(38.0f * s, 43.0f * s), 5.0f * s, Fade(healthy ? LINK_OK : LINK_DOWN, pulse));
+    DrawText(link->degraded ? "ESP-NOW TX FAILING" : link->label, (int)(50.0f * s), (int)(37.0f * s),
+             (int)(12.0f * s), healthy ? TEXT_DIM : LINK_DOWN);
 
     const app_game_rect_t *m = &l->mode_button;
     const Rectangle rect = {m->x, m->y, m->w, m->h};

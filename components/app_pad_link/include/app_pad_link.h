@@ -19,6 +19,7 @@ typedef enum {
     APP_PAD_LINK_STARTING,    /**< Start requested; the radio is coming up in the background. */
     APP_PAD_LINK_READY,       /**< Radio up; send() broadcasts. */
     APP_PAD_LINK_ERROR,       /**< Start failed; send() is a no-op. */
+    APP_PAD_LINK_STOPPING,    /**< Stop timed out; the start task releases the radio when it ends. */
 } app_pad_link_status_t;
 
 typedef struct {
@@ -31,11 +32,12 @@ typedef struct {
     uint8_t channel;
     uint32_t sent;            /**< Packets handed to the radio, wraps. */
     uint32_t failed;          /**< Packets the radio refused, wraps. */
+    uint32_t stop_timeouts;   /**< Stops that gave up waiting for the start task. */
 } app_pad_link_stats_t;
 
 /** Request the process-wide link without blocking; NULL config uses the defaults.
- * Returns false if the request could not be queued. The radio comes up in a
- * background task; poll app_pad_link_stats() for STARTING, READY or ERROR. */
+ * Returns false (status ERROR) if the start task cannot be created, or false with
+ * the status unchanged while an earlier start task is still running. */
 bool app_pad_link_start(const app_pad_link_config_t *config);
 /** Stop the link (waits up to 3 s for a start in progress); safe when not started. */
 void app_pad_link_stop(void);

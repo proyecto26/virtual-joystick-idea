@@ -42,6 +42,10 @@ only the radio.
 
 To regenerate the animation above, run `python projects/virtual_joystick/tools/make_demo_gif.py`.
 
+Before sharing a build that changes the radio or memory use, run the on-board
+[hardware acceptance](docs/hardware-acceptance.md) gate; it also documents how to
+get a board back if a build ever drops off USB.
+
 ---
 
 ## Controls
