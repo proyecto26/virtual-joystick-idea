@@ -29,8 +29,9 @@ second finger landing in the stick zone does not steal the stick. Up to
 ESP-Mosaico touch Board reports two contacts, which covers the stick plus one
 button.
 
-- Stick mode: the origin floats to the touch-down point, kept at least 80% of
-  the travel radius inside the zone, and returns home on release.
+- Stick mode: the origin floats to the touch-down point, kept 1.2 times
+  the travel radius inside the zone so the base ring stays on screen, and
+  returns home on release.
 - D-pad mode: the origin stays at the home position and the axes are digital.
   The hat is reported in both modes, so a receiver that only wants eight
   directions can read it from either.

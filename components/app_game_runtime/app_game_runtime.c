@@ -5,6 +5,7 @@
  * the model's public header so these translation units work on both targets. */
 #include "../app_game/include/app_game.h"
 #include "private/game_config.h"
+#include "private/game_view.h"
 #include "raylib_lite_raylib.h"
 
 typedef struct {
@@ -64,7 +65,8 @@ static void update(void *value)
 
 static int render(void *value)
 {
-    if (!((host_state_t *)value)->game) {
+    const app_game_handle_t game = ((host_state_t *)value)->game;
+    if (!game) {
         return -1;
     }
     BeginDrawing();
@@ -73,8 +75,7 @@ static int render(void *value)
         return -1;
     }
     ClearBackground(BLACK);
-    /* Read a model snapshot here when adding gameplay rendering. Keep hardware
-     * and drawing calls out of app_game so its rules remain independently testable. */
+    game_view_draw(app_game_state(game), app_game_layout(game), GAME_WIDTH, GAME_HEIGHT);
     EndDrawing();
     return 0;
 }

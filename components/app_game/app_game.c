@@ -8,8 +8,8 @@
 #define STICK_TRAVEL      84.0f
 #define STICK_KNOB        36.0f
 #define STICK_DEAD_ZONE   0.12f
-/* A floating origin stays this fraction of travel away from the zone edges. */
-#define ORIGIN_MARGIN     0.8f
+/* A floating origin stays this multiple of travel away from the zone edges, so the base ring stays on screen. */
+#define ORIGIN_MARGIN     1.2f
 /* A held button stays pressed until its finger leaves this multiple of its radius. */
 #define BUTTON_HOLD_SLACK 1.3f
 
