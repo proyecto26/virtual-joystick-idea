@@ -13,6 +13,28 @@
 
 ---
 
+## Games that support it
+
+| Game | With the joystick |
+| --- | --- |
+| [Snowline](https://github.com/proyecto26/snowline-idea): downhill slalom with ramps, spins and avalanches | The stick steers, A starts a run, jumps and spins off ramps, START pauses |
+| [Wake Rider](https://github.com/proyecto26/wake-rider-idea): boat towing a water skier through buoys, rocks and fins | The stick steers the boat, A starts a run or resumes, START pauses |
+
+Run the game on one ESP-Mosaico and Virtual Joystick on another, then turn on
+PAD on the game's title screen or in its pause menu. The game's HUD shows a
+green dot while a joystick is connected. Both games keep working with touch and
+tilt: a finger on the game board wins over the joystick, and the joystick wins
+over tilt.
+
+Two-player co-op with two joysticks and the [`pad_rx`](#receivers-in-games)
+receiver is in review for both games:
+[Snowline](https://github.com/proyecto26/snowline-idea/pull/26) (P1 steers,
+P2 jumps and spins) and
+[Wake Rider](https://github.com/proyecto26/wake-rider-idea/pull/19) (P1
+drives the boat, P2 makes the skier hop).
+
+---
+
 ## Quick Start
 
 This project is an ESP-Mosaico Idea built inside an
