@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: MIT
-/* ESP-NOW backend of the multi-slot receiver (packet v1, Wi-Fi channel 1).
+/* ESP-NOW backend of the multi-slot receiver (packet v1, Wi-Fi channel 1 by
+ * default, pad_rx_set_channel() picks another).
  *
- * Threads: pad_rx_set_enabled/pad_rx_set_join_open/pad_rx_read_slots run on
- * the game loop; the radio
+ * Threads: every public function runs on the game loop; the radio
  * comes up in a one-shot low-priority task so the game never waits on it; the
  * receive callback runs in the Wi-Fi task. Shared state lives in s_rx and is
  * guarded by s_lock (a spinlock: every critical section is a few copies).
+ *
+ * Channel: the game loop writes the wanted channel under the lock. The start
+ * task reads it under the lock right before tuning, and publishes the channel
+ * it tuned to together with WAITING. From then on only the game loop retunes
+ * (outside the lock, since esp_wifi_set_channel may block): on
+ * pad_rx_set_channel() and on every read, so a change made while the radio was
+ * starting is applied on the first read after WAITING.
  *
  * Ownership: this receiver must be the only user of Wi-Fi and ESP-NOW in the
  * application (the game never joins a network and ESP-Iris uses USB). Shared
@@ -29,7 +36,7 @@
 #include "include/pad_rx.h"
 #include "private/pad_rx_core.h"
 
-#define PAD_CHANNEL          1
+#define MAX_CHANNEL          13
 #define START_TASK_STACK     4096
 #define START_TASK_PRIORITY  (tskIDLE_PRIORITY + 1)
 
@@ -39,11 +46,14 @@ static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static struct {
     /* Game loop only. */
     bool start_requested;
+    uint8_t attempted;          /* Last channel the game loop tried to tune to. */
     /* Shared, under s_lock. */
     bool enabled;
     pad_rx_radio_t radio;       /* OFF, STARTING, WAITING (= radio up) or NO_RADIO. */
+    uint8_t channel;            /* Wanted channel; written by the game loop. */
+    uint8_t tuned;              /* Channel the radio is on; valid once WAITING. */
     pad_rx_core_t core;
-} s_rx;
+} s_rx = {.channel = PAD_RX_DEFAULT_CHANNEL};
 
 /* Start-task bookkeeping: written only by the start task. */
 static struct {
@@ -86,7 +96,7 @@ static void release_owned(void)
     s_own.netif = NULL;
 }
 
-static esp_err_t start_radio(void)
+static esp_err_t start_radio(uint8_t *channel)
 {
     esp_err_t err = nvs_flash_init();          /* Wi-Fi keeps PHY calibration here. */
     if (err != ESP_OK) {
@@ -124,7 +134,10 @@ static esp_err_t start_radio(void)
     }
     s_own.wifi_started = true;
     (void)esp_wifi_set_ps(WIFI_PS_NONE);       /* Power save adds latency to every packet. */
-    if ((err = esp_wifi_set_channel(PAD_CHANNEL, WIFI_SECOND_CHAN_NONE)) != ESP_OK) {
+    portENTER_CRITICAL(&s_lock);
+    *channel = s_rx.channel;
+    portEXIT_CRITICAL(&s_lock);
+    if ((err = esp_wifi_set_channel(*channel, WIFI_SECOND_CHAN_NONE)) != ESP_OK) {
         return err;
     }
     if ((err = esp_now_init()) != ESP_OK) {
@@ -139,20 +152,65 @@ static void start_task(void *arg)
     (void)arg;
     ESP_LOGI(TAG, "starting radio, internal heap free %u",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
-    const esp_err_t err = start_radio();
+    uint8_t channel = 0;
+    const esp_err_t err = start_radio(&channel);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "radio unavailable: %s", esp_err_to_name(err));
         release_owned();
     } else {
         ESP_LOGI(TAG, "listening on channel %d, internal heap free %u (min %u), stack left %u",
-                 PAD_CHANNEL, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                 channel, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
                  (unsigned)uxTaskGetStackHighWaterMark(NULL));
     }
     portENTER_CRITICAL(&s_lock);
+    s_rx.tuned = channel;                      /* Handed to the game loop with WAITING. */
     s_rx.radio = err == ESP_OK ? PAD_RX_WAITING : PAD_RX_NO_RADIO;
     portEXIT_CRITICAL(&s_lock);
     vTaskDelete(NULL);
+}
+
+/* Game loop: retune when the radio is up and on another channel than wanted.
+ * Each wanted channel is tried once, so a refusal doesn't retry every tick. */
+static void sync_channel(void)
+{
+    portENTER_CRITICAL(&s_lock);
+    const bool up = s_rx.radio == PAD_RX_WAITING;
+    const uint8_t wanted = s_rx.channel, tuned = s_rx.tuned;
+    portEXIT_CRITICAL(&s_lock);
+    if (!up || wanted == tuned || wanted == s_rx.attempted) {
+        return;
+    }
+    s_rx.attempted = wanted;
+    const esp_err_t err = esp_wifi_set_channel(wanted, WIFI_SECOND_CHAN_NONE);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "cannot switch to channel %u: %s", (unsigned)wanted, esp_err_to_name(err));
+        return;
+    }
+    portENTER_CRITICAL(&s_lock);
+    s_rx.tuned = wanted;
+    portEXIT_CRITICAL(&s_lock);
+    ESP_LOGI(TAG, "listening on channel %u", (unsigned)wanted);
+}
+
+void pad_rx_set_channel(uint8_t channel)
+{
+    if (channel < 1 || channel > MAX_CHANNEL) {
+        return;
+    }
+    portENTER_CRITICAL(&s_lock);
+    s_rx.channel = channel;
+    portEXIT_CRITICAL(&s_lock);
+    s_rx.attempted = 0;
+    sync_channel();
+}
+
+uint8_t pad_rx_channel(void)
+{
+    portENTER_CRITICAL(&s_lock);
+    const uint8_t channel = s_rx.channel;
+    portEXIT_CRITICAL(&s_lock);
+    return channel;
 }
 
 void pad_rx_set_enabled(bool enabled)
@@ -189,6 +247,7 @@ void pad_rx_set_join_open(bool open)
 
 pad_rx_radio_t pad_rx_read_slots(pad_rx_slot_t out[PAD_RX_MAX_SLOTS])
 {
+    sync_channel();
     const int64_t now = esp_timer_get_time();
     portENTER_CRITICAL(&s_lock);
     const pad_rx_radio_t radio = !s_rx.enabled ? PAD_RX_OFF : s_rx.radio;

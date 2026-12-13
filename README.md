@@ -175,9 +175,16 @@ gives each joystick a player slot:
   and P2 stays, P2 becomes P1.
 - Each slot reads as empty, connected or reserved, so games can show it.
 
+- The game listens on one Wi-Fi channel, 1 by default. `pad_rx_set_channel()`
+  switches it (1..13, other values are ignored) and `pad_rx_channel()` returns
+  it for the game's status line. It lasts until reboot. Joysticks left on the
+  old channel go silent and their slots follow the silence rules above.
+
 ```c
 void pad_rx_set_enabled(bool enabled);
 void pad_rx_set_join_open(bool open);
+void pad_rx_set_channel(uint8_t channel);  /* match the joysticks' CH */
+uint8_t pad_rx_channel(void);              /* PAD_RX_DEFAULT_CHANNEL (1) until set */
 pad_rx_radio_t pad_rx_read_slots(pad_rx_slot_t out[PAD_RX_MAX_SLOTS]);  /* OFF, STARTING, WAITING, NO_RADIO */
 ```
 

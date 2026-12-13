@@ -1,11 +1,12 @@
 # pad_rx
 
-Receives the Virtual Joystick packet (v1, ESP-NOW, Wi-Fi channel 1) on a game
-board and gives up to two controllers a player slot each (P1, P2). Games don't
+Receives the Virtual Joystick packet (v1, ESP-NOW, Wi-Fi channel 1 unless the
+game picks 6 or 11) on a game board and gives up to two controllers a player slot each (P1, P2). Games don't
 copy the code into their own receiver: they vendor this component at a release
 tag (see [Vendoring](#vendoring)).
 
 ```c
+pad_rx_set_channel(6);                           /* the joysticks' CH; 1 if never set */
 pad_rx_set_enabled(true);                        /* once, from the game loop */
 pad_rx_set_join_open(phase != PHASE_PLAYING);    /* title, pause menu, game over */
 
@@ -20,6 +21,7 @@ if (pads[0].status == PAD_RX_SLOT_CONNECTED && (pads[0].pressed & PAD_RX_BUTTON_
 
 ```c
 #define PAD_RX_MAX_SLOTS 2
+#define PAD_RX_DEFAULT_CHANNEL 1
 
 typedef enum { PAD_RX_OFF, PAD_RX_STARTING, PAD_RX_WAITING, PAD_RX_NO_RADIO } pad_rx_radio_t;
 typedef enum { PAD_RX_SLOT_EMPTY, PAD_RX_SLOT_CONNECTED, PAD_RX_SLOT_RESERVED } pad_rx_slot_status_t;
@@ -34,6 +36,8 @@ typedef struct {
 
 void pad_rx_set_enabled(bool enabled);
 void pad_rx_set_join_open(bool open);
+void pad_rx_set_channel(uint8_t channel);
+uint8_t pad_rx_channel(void);
 pad_rx_radio_t pad_rx_read_slots(pad_rx_slot_t out[PAD_RX_MAX_SLOTS]);
 ```
 
@@ -42,6 +46,12 @@ pad_rx_radio_t pad_rx_read_slots(pad_rx_slot_t out[PAD_RX_MAX_SLOTS]);
   pending presses; the radio stays up until reboot.
 - `pad_rx_set_join_open()` opens joining on the title screen, the pause menu
   and the game over card, and closes it during play.
+- `pad_rx_set_channel()` picks the Wi-Fi channel to listen on, 1..13 (other
+  values are ignored). It must match the CH setting of the joysticks. If the
+  radio is up it switches at once; otherwise the radio starts on it. The value
+  lasts until reboot; the game decides whether to store it. `pad_rx_channel()`
+  returns it (`PAD_RX_DEFAULT_CHANNEL`, 1, until changed), so the game can show
+  it, for example "PAD CH 6".
 - `pad_rx_read_slots()` fills `out[0]` (P1) and `out[1]` (P2) and returns the
   radio state: `OFF` (not enabled), `STARTING`, `WAITING` (listening) or
   `NO_RADIO`. Call it once per tick, also while the game is paused: reading
@@ -79,13 +89,29 @@ pad_rx_radio_t pad_rx_read_slots(pad_rx_slot_t out[PAD_RX_MAX_SLOTS]);
 9. A held button that was already held before a silence is not a new press
    when the same controller comes back.
 
-There is no authentication: any nearby controller on channel 1 can join while
-joining is open. Separating neighbouring sessions is tracked separately.
+There is no authentication: any nearby controller on the same channel can join
+while joining is open.
+
+## Channels
+
+A channel separates sessions, not players: two games at two tables in the same
+room pick different channels (1, 6 or 11) so they don't hear each other's
+joysticks. The players of one game always share its channel and take slots, since
+the radio listens on one channel at a time.
+
+Changing the channel doesn't touch the slots. Joysticks still on the old
+channel go silent and follow rules 5 and 6: input goes neutral after 250 ms,
+and the slot is freed after 10 s the next time joining is open. A joystick
+switched to the new channel within 10 s keeps its slot.
 
 ## Threads and radio ownership
 
-`pad_rx_set_enabled`, `pad_rx_set_join_open` and `pad_rx_read_slots` run on
-the game loop and never block. The ESP-NOW receive callback runs in the Wi-Fi
+Every function runs on the game loop. None of them waits for the radio to
+start; switching channels while the radio is up calls `esp_wifi_set_channel`
+from the game loop, outside the spinlock. The start task reads the wanted
+channel right before tuning and publishes the channel it used together with
+`WAITING`; if the game changed it meanwhile, the next `pad_rx_read_slots()`
+switches. The ESP-NOW receive callback runs in the Wi-Fi
 task and only feeds packets to the core. Shared state is guarded by a spinlock;
 every critical section is a few copies.
 
@@ -121,7 +147,8 @@ the linker drops the unused code.
 `pad_rx_host.c` reads a packet script when the environment variable
 `PAD_RX_SCRIPT` names one (an absolute path, or relative to the simulator's
 working directory, which is the workspace root under `mosaico.py`). Without it,
-an enabled receiver waits forever, as before.
+an enabled receiver waits forever, as before. The stand-in only stores the
+channel: every scripted packet is heard.
 
 ```text
 # frame  mac                sequence  flags  x      y  buttons  player
@@ -170,7 +197,8 @@ and resync, presses between reads, reconnecting within 10 s, a reservation
 kept during play and freed when joining opens, leaving with SELECT (and a
 short SELECT that doesn't), P2 promoted when P1 leaves, sequence wrap per
 slot, the bounded table of joining candidates and corrupt datagrams.
-`tests/test_pad_rx_host.c` runs the stand-in on
+`tests/test_pad_rx_host.c` checks the channel setting (default 1, 1..13 kept,
+other values ignored, set before and after enabling) and runs the stand-in on
 `tests/pad_rx_scripts/join_and_play.txt` and checks that
 `wrong_player.txt` stops the run. `tests/run_tests.py` builds and runs both,
 and checks `pad_rx.sha256` against the files.

@@ -4,6 +4,8 @@
  * to the same core the firmware uses, on a frame clock this file advances
  * itself (one frame per pad_rx_read_slots call, so it keeps counting while the
  * game is paused). Without a script an enabled receiver waits forever.
+ * The channel setting is only stored: every scripted packet is heard, as if
+ * all its controllers used the receiver's channel.
  * Script format: README.md#packet-script. A malformed script or a failed slot
  * assertion prints the line and exits with status 1, so replays fail loudly. */
 #include <stdio.h>
@@ -17,6 +19,7 @@
 #define DEFAULT_HZ       30
 #define LINE_MAX_CHARS   256
 #define NO_CHECK         (-1)
+#define MAX_CHANNEL      13
 
 typedef struct {
     uint32_t frame;
@@ -32,10 +35,11 @@ static struct {
     pad_rx_core_t core;
     uint32_t frame;         /* Frames read since the first enable. */
     uint32_t hz;
+    uint8_t channel;
     const char *path;
     script_entry_t *entries;
     size_t count, next;
-} s_host;
+} s_host = {.channel = PAD_RX_DEFAULT_CHANNEL};
 
 static void fail(unsigned line, const char *why)
 {
@@ -177,6 +181,18 @@ void pad_rx_set_enabled(bool enabled)
     if (!enabled) {
         pad_rx_core_clear_presses(&s_host.core);
     }
+}
+
+void pad_rx_set_channel(uint8_t channel)
+{
+    if (channel >= 1 && channel <= MAX_CHANNEL) {
+        s_host.channel = channel;
+    }
+}
+
+uint8_t pad_rx_channel(void)
+{
+    return s_host.channel;
 }
 
 void pad_rx_set_join_open(bool open)
