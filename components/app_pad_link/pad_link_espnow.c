@@ -4,7 +4,14 @@
  * radio comes up in a low-priority task so Wi-Fi never delays a frame or the
  * ESP-Iris first-frame acceptance. The status is the hand-off point: the start
  * task fills every field first and publishes READY last with release ordering.
- * The ESP-NOW send callback (Wi-Fi task) only updates the atomic counters. */
+ * The ESP-NOW send callback (Wi-Fi task) only updates the atomic counters.
+ *
+ * Channel: set_channel stores the wanted channel (atomic). The start task reads
+ * it right before tuning and fills the tuned channel and label before READY.
+ * After READY only the game loop retunes, in set_channel, send and label, so a
+ * change made while the radio was starting is applied on the next tick. The
+ * broadcast peer uses channel 0 (follow the STA channel), so retuning the
+ * station is enough. */
 #include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
@@ -36,7 +43,9 @@ static struct {
     atomic_bool worker_active;      /* A start task exists and owns the radio handles. */
     SemaphoreHandle_t start_done;   /* Given once by each start task as it exits. */
     atomic_uint_fast32_t stop_timeouts;
-    uint8_t channel;
+    atomic_uint_fast8_t wanted;     /* Written by the game loop; 0 selects the default. */
+    atomic_uint_fast8_t channel;    /* Tuned channel: start task before READY, then the game loop. */
+    uint8_t attempted;              /* Game loop: last channel it tried to retune to. */
     uint16_t start_delay_ms;
     bool wifi_owned;
     bool netif_owned;
@@ -158,9 +167,13 @@ static void start_task(void *arg)
     (void)arg;
     vTaskDelay(pdMS_TO_TICKS(s_link.start_delay_ms));
     esp_err_t err = ESP_ERR_INVALID_STATE;
+    /* The newest wanted channel, including one set while this task waited. */
+    const uint8_t wanted = (uint8_t)atomic_load(&s_link.wanted);
+    const uint8_t channel = wanted ? wanted : APP_PAD_LINK_DEFAULT_CHANNEL;
+    atomic_store(&s_link.channel, channel);
     if (!cancelled()) {
         const size_t before = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
-        err = s_link.channel <= MAX_CHANNEL ? start_wifi(s_link.channel) : ESP_ERR_INVALID_ARG;
+        err = channel <= MAX_CHANNEL ? start_wifi(channel) : ESP_ERR_INVALID_ARG;
         if (err == ESP_OK) {
             err = start_espnow();
         }
@@ -169,14 +182,14 @@ static void start_task(void *arg)
     }
     int expected = APP_PAD_LINK_STARTING;
     if (err == ESP_OK) {
-        snprintf(s_link.label, sizeof(s_link.label), "ESP-NOW CH %u", (unsigned)s_link.channel);
+        snprintf(s_link.label, sizeof(s_link.label), "ESP-NOW CH %u", (unsigned)channel);
     }
     /* READY is published only if nobody asked to stop; a STOPPING status or the
      * cancel flag means this task releases the radio itself. */
     if (err == ESP_OK && !cancelled() &&
             atomic_compare_exchange_strong_explicit(&s_link.status, &expected, APP_PAD_LINK_READY,
                                                     memory_order_acq_rel, memory_order_acquire)) {
-        ESP_LOGI(TAG, "broadcasting controller packets on channel %u", (unsigned)s_link.channel);
+        ESP_LOGI(TAG, "broadcasting controller packets on channel %u", (unsigned)channel);
     } else {
         release_radio();
         if (cancelled()) {
@@ -223,7 +236,12 @@ bool app_pad_link_start(const app_pad_link_config_t *config)
     (void)xSemaphoreTake(s_link.start_done, 0);
     const uint8_t channel = config ? config->channel : 0;
     const uint16_t delay = config ? config->start_delay_ms : 0;
-    s_link.channel = channel ? channel : APP_PAD_LINK_DEFAULT_CHANNEL;
+    if (channel) {
+        atomic_store(&s_link.wanted, channel);   /* Otherwise keep set_channel's choice. */
+    }
+    const uint8_t wanted = (uint8_t)atomic_load(&s_link.wanted);
+    atomic_store(&s_link.channel, wanted ? wanted : APP_PAD_LINK_DEFAULT_CHANNEL);
+    s_link.attempted = 0;
     s_link.start_delay_ms = delay ? delay : APP_PAD_LINK_DEFAULT_START_DELAY_MS;
     s_link.send_calls = 0;
     atomic_store(&s_link.cancel, false);
@@ -257,8 +275,42 @@ void app_pad_link_stop(void)
     publish(APP_PAD_LINK_OFF);
 }
 
+/* Game loop, READY only: retune when the wanted channel differs from the tuned
+ * one. Each wanted channel is tried once, so a refusal doesn't retry every tick. */
+static bool sync_channel(void)
+{
+    const uint8_t wanted = (uint8_t)atomic_load(&s_link.wanted);
+    if (status_load() != APP_PAD_LINK_READY || !wanted || wanted == atomic_load(&s_link.channel)) {
+        return true;
+    }
+    if (wanted == s_link.attempted) {
+        return false;
+    }
+    s_link.attempted = wanted;
+    const esp_err_t err = esp_wifi_set_channel(wanted, WIFI_SECOND_CHAN_NONE);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "cannot switch to channel %u: %s", (unsigned)wanted, esp_err_to_name(err));
+        return false;
+    }
+    atomic_store(&s_link.channel, wanted);
+    snprintf(s_link.label, sizeof(s_link.label), "ESP-NOW CH %u", (unsigned)wanted);
+    ESP_LOGI(TAG, "broadcasting controller packets on channel %u", (unsigned)wanted);
+    return true;
+}
+
+bool app_pad_link_set_channel(uint8_t channel)
+{
+    if (channel < 1 || channel > MAX_CHANNEL) {
+        return false;
+    }
+    atomic_store(&s_link.wanted, channel);
+    s_link.attempted = 0;
+    return sync_channel();
+}
+
 bool app_pad_link_send(const uint8_t *data, size_t length)
 {
+    (void)sync_channel();
     if (status_load() != APP_PAD_LINK_READY || !data || !length || length > ESP_NOW_MAX_DATA_LEN) {
         return false;
     }
@@ -278,7 +330,7 @@ app_pad_link_stats_t app_pad_link_stats(void)
 {
     return (app_pad_link_stats_t) {
         .status = status_load(),
-        .channel = s_link.channel,
+        .channel = (uint8_t)atomic_load(&s_link.channel),
         .sent = (uint32_t)atomic_load(&s_link.sent),
         .failed = (uint32_t)atomic_load(&s_link.failed),
         .stop_timeouts = (uint32_t)atomic_load(&s_link.stop_timeouts),
@@ -287,6 +339,7 @@ app_pad_link_stats_t app_pad_link_stats(void)
 
 const char *app_pad_link_label(void)
 {
+    (void)sync_channel();
     const app_pad_link_status_t status = status_load();
     if (status == APP_PAD_LINK_STOPPING) {
         return "STOPPING";

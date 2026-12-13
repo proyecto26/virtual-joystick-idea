@@ -20,6 +20,7 @@ typedef enum {
     OWNER_STICK,
     OWNER_BUTTON,
     OWNER_MODE,
+    OWNER_CHANNEL,
 } owner_kind_t;
 
 typedef struct {
@@ -74,6 +75,7 @@ static void build_layout(app_game_layout_t *l, float width, float height)
         .knob_radius = STICK_KNOB * s,
         .dead_zone = STICK_DEAD_ZONE,
         .mode_button = {width - 128.0f * s, 14.0f * s, 92.0f * s, 34.0f * s},
+        .channel_button = {width - 200.0f * s, 14.0f * s, 64.0f * s, 34.0f * s},
         .face = {
             [APP_GAME_BUTTON_A] = {width - 124.0f * s, (CONTROLS_CENTER_Y + 64.0f) * s, 32.0f * s},
             [APP_GAME_BUTTON_B] = {width - 60.0f * s, CONTROLS_CENTER_Y * s, 32.0f * s},
@@ -177,6 +179,11 @@ static void touch_down(app_game_handle_t game, track_t *t, float x, float y)
 {
     const app_game_layout_t *l = &game->layout;
     t->owner = OWNER_NONE;
+    if (in_rect(&l->channel_button, x, y)) {
+        t->owner = OWNER_CHANNEL;
+        app_game_cycle_channel(game);
+        return;
+    }
     if (in_rect(&l->mode_button, x, y)) {
         t->owner = OWNER_MODE;
         app_game_toggle_mode(game);
@@ -252,6 +259,7 @@ app_game_err_t app_game_create(const app_game_config_t *config, app_game_handle_
         return APP_GAME_NO_MEMORY;
     }
     game->config = *config;
+    game->state.channel = APP_GAME_DEFAULT_CHANNEL;
     build_layout(&game->layout, config->width, config->height);
     center_stick(game);
     *ret_handle = game;
@@ -269,8 +277,9 @@ void app_game_destroy(app_game_handle_t *handle)
 void app_game_reset(app_game_handle_t game)
 {
     if (game) {
+        const uint8_t channel = game->state.channel;   /* Kept until the board restarts. */
         game->state = (app_game_state_t) {
-            0
+            .channel = channel
         };
         release_all(game);
     }
@@ -298,6 +307,16 @@ void app_game_toggle_mode(app_game_handle_t game)
         }
     }
     center_stick(game);
+}
+
+void app_game_cycle_channel(app_game_handle_t game)
+{
+    if (!game) {
+        return;
+    }
+    app_game_state_t *st = &game->state;
+    st->channel = st->channel == 1 ? 6 : (st->channel == 6 ? 11 : 1);
+    st->channel_tick = st->tick;
 }
 
 void app_game_set_pointer(app_game_handle_t game, int32_t track_id, int32_t x, int32_t y, bool pressed)

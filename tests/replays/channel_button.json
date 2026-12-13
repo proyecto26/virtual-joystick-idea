@@ -1,0 +1,22 @@
+{
+  "description": "CH cycles 1, 6, 11, 1 and the link follows; a second finger on CH keeps the stick, and a finger that starts on CH presses nothing when it slides onto A.",
+  "events": [
+    {"frame": 2, "type": "tap", "track_id": 0, "x": 312, "y": 30},
+    {"frame": 6, "type": "tap", "track_id": 0, "x": 312, "y": 30},
+    {"frame": 10, "type": "pointer", "track_id": 0, "x": 128, "y": 240, "pressed": true},
+    {"frame": 12, "type": "pointer", "track_id": 0, "x": 190, "y": 240, "pressed": true},
+    {"frame": 14, "type": "tap", "track_id": 1, "x": 312, "y": 30},
+    {"frame": 18, "type": "pointer", "track_id": 0, "x": 190, "y": 240, "pressed": false},
+    {"frame": 22, "type": "pointer", "track_id": 1, "x": 312, "y": 30, "pressed": true},
+    {"frame": 24, "type": "pointer", "track_id": 1, "x": 356, "y": 304, "pressed": true},
+    {"frame": 28, "type": "pointer", "track_id": 1, "x": 356, "y": 304, "pressed": false}
+  ],
+  "checkpoints": [
+    {"frames": 1, "expect": {"channel": 1, "link_channel": 1}},
+    {"frames": 4, "expect": {"channel": 6, "link_channel": 6}},
+    {"frames": 8, "expect": {"channel": 11, "link_channel": 11, "mode": "stick"}},
+    {"frames": 16, "expect": {"channel": 1, "link_channel": 1, "stick_active": true, "axis_x": 23015}},
+    {"frames": 26, "expect": {"channel": 6, "link_channel": 6, "buttons": 0, "packet_buttons": 0, "tracks": 1}},
+    {"frames": 30, "expect": {"channel": 6, "tracks": 0, "packet_buttons": 0}}
+  ]
+}

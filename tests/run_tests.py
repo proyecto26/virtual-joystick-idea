@@ -37,6 +37,10 @@ UNIT_TARGETS = {
         "components/app_game/app_game.c",
         "components/app_pad/pad_stick.c",
     ],
+    "test_pad_link_host": [
+        "tests/test_pad_link_host.c",
+        "components/app_pad_link/pad_link_host.c",
+    ],
     "test_pad_rx": [
         "tests/test_pad_rx.c",
         "components/pad_rx/pad_rx_core.c",

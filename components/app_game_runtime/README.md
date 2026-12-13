@@ -34,11 +34,16 @@ radio in the background; nothing before the first frame waits on Wi-Fi. Each
 presses) into the versioned packet from
 `app_pad` (one per tick, so the stream doubles as a heartbeat). Pausing releases
 every control, sends one neutral packet and stops the stream until resumed.
+When the model's `channel` changes (the CH button), `update` hands it to
+`app_pad_link_set_channel`, which retunes at once if the radio is up or keeps it
+for the start; the status line then shows the link's label with the channel in
+use. The state output reports both `channel` (the model) and `link_channel` (the
+link).
 
 Keep controller rules in `app_game`, platform translation here and drawing in
 `game_view.c`. The view draws only with vector primitives and the Engine's
 built-in text: no textures or font assets. It reads the model's state and layout
-and never changes them; press and mode feedback is derived from the tick of the
+and never changes them; press, mode and channel feedback is derived from the tick of the
 last change, so replays render deterministically.
 
 The current Engine Host runner accepts source lists but cannot declare component

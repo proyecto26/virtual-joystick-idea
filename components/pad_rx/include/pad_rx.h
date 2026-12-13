@@ -10,6 +10,8 @@ extern "C" {
 /** Multi-slot receiver for Virtual Joystick packets (v1). Process-wide
  * singleton: call from the game loop only. Rules and contracts: ../README.md. */
 #define PAD_RX_MAX_SLOTS  2
+/** Wi-Fi channel the receiver listens on until pad_rx_set_channel() changes it. */
+#define PAD_RX_DEFAULT_CHANNEL  1
 
 /** Radio state, the same for every slot. */
 typedef enum {
@@ -47,6 +49,12 @@ void pad_rx_set_enabled(bool enabled);
 /** Open joining on the title screen, the pause menu and the game over card;
  * close it during play. Closed: unknown controllers are ignored. */
 void pad_rx_set_join_open(bool open);
+/** Listen on Wi-Fi channel 1..13 (the controller's CH setting); other values
+ * are ignored. Takes effect at once if the radio is up, otherwise when it
+ * starts. Kept until reboot. Slots follow the usual silence rules. */
+void pad_rx_set_channel(uint8_t channel);
+/** The channel set with pad_rx_set_channel(), PAD_RX_DEFAULT_CHANNEL by default. */
+uint8_t pad_rx_channel(void);
 /** Fill out[0] (P1) .. out[PAD_RX_MAX_SLOTS - 1] (P2) and return the radio
  * state. Call once per tick: reading clears `pressed`, so each press is
  * reported exactly once. */

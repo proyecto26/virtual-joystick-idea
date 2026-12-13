@@ -5,7 +5,7 @@
 #include "private/game_view.h"
 #include "raylib_lite_raylib.h"
 
-#define FLASH_TICKS 6     /* Press/mode feedback length at the 30 Hz tick. */
+#define FLASH_TICKS 6     /* Press/mode/channel feedback length at the 30 Hz tick. */
 
 static const Color BG_TOP      = {14, 18, 34, 255};
 static const Color BG_BOTTOM   = {24, 30, 54, 255};
@@ -57,6 +57,15 @@ static void text_centered(const char *text, float cx, float cy, int size, Color 
     DrawText(text, (int)(cx - (float)MeasureText(text, size) * 0.5f), (int)(cy - (float)size * 0.5f), size, color);
 }
 
+/* A rounded top bar button that lights up for a moment after it changes. */
+static void draw_bar_button(const app_game_rect_t *b, const char *label, bool flash, float s)
+{
+    const Rectangle rect = {b->x, b->y, b->w, b->h};
+    DrawRectangleRounded(rect, 0.5f, 8, flash ? ACCENT : BASE);
+    DrawRectangleRoundedLines(rect, 0.5f, 8, BASE_RIM);
+    text_centered(label, b->x + b->w * 0.5f, b->y + b->h * 0.5f, (int)(16.0f * s), flash ? BAR : TEXT);
+}
+
 static void draw_top_bar(const app_game_state_t *st, const app_game_layout_t *l, const game_view_link_t *link,
                          int width)
 {
@@ -72,13 +81,11 @@ static void draw_top_bar(const app_game_state_t *st, const app_game_layout_t *l,
     DrawText(link->degraded ? "ESP-NOW TX FAILING" : link->label, (int)(50.0f * s), (int)(37.0f * s),
              (int)(12.0f * s), healthy ? TEXT_DIM : LINK_DOWN);
 
-    const app_game_rect_t *m = &l->mode_button;
-    const Rectangle rect = {m->x, m->y, m->w, m->h};
-    const bool flash = flashing(st->tick, st->mode_tick);
-    DrawRectangleRounded(rect, 0.5f, 8, flash ? ACCENT : BASE);
-    DrawRectangleRoundedLines(rect, 0.5f, 8, BASE_RIM);
-    text_centered(st->mode == APP_GAME_MODE_DPAD ? "D-PAD" : "STICK", m->x + m->w * 0.5f, m->y + m->h * 0.5f,
-                  (int)(16.0f * s), flash ? BAR : TEXT);
+    char channel[16];
+    snprintf(channel, sizeof(channel), "CH %u", (unsigned)st->channel);
+    draw_bar_button(&l->channel_button, channel, flashing(st->tick, st->channel_tick), s);
+    draw_bar_button(&l->mode_button, st->mode == APP_GAME_MODE_DPAD ? "D-PAD" : "STICK",
+                    flashing(st->tick, st->mode_tick), s);
 }
 
 static void draw_stick(const app_game_state_t *st, const app_game_layout_t *l)

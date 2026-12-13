@@ -1,7 +1,7 @@
 # app_game
 
 The controller model: control layout, touch track ownership, stick/d-pad state,
-buttons, mode, pause/reset and the fixed tick. It is pure C with no Engine, RTOS,
+buttons, mode, channel, pause/reset and the fixed tick. It is pure C with no Engine, RTOS,
 display or radio dependency. Its only dependency is the stateless math in
 `app_pad`. The private instance is defined only in `app_game.c`;
 `include/app_game.h` exports an opaque handle, the layout and the state.
@@ -22,7 +22,7 @@ if (app_game_create(&config, &pad) == APP_GAME_OK) {
 ## Touch ownership
 
 Each touch track is assigned on touch-down to the first control it hits, in this
-order: MODE, a button, the stick zone. It keeps that control until it is
+order: CH, MODE, a button, the stick zone. It keeps that control until it is
 released, so a stick finger that drifts over a button never presses it and a
 second finger landing in the stick zone does not steal the stick. Up to
 `APP_GAME_MAX_TRACKS` tracks are followed; extra tracks are ignored. The
@@ -40,6 +40,10 @@ button.
   slides further away or lifts. `press_tick` records the tick of each press for
   visual feedback.
 - MODE toggles on touch-down and recenters the stick.
+- CH cycles `channel` 1 -> 6 -> 11 -> 1 on touch-down and records
+  `channel_tick` for feedback. It keeps every other touch, so a stick held
+  with one finger stays held while another taps CH. The model only stores the
+  choice; the runtime hands it to the radio link.
 
 ## Tap stretching
 
@@ -66,7 +70,8 @@ model until destroy. Calls are synchronous with no locks, waits or deadlines;
 only create/destroy use the allocator. Creation reports invalid arguments or
 allocation failure; other operations treat a NULL handle as a no-op. Pausing
 releases every touch and ignores pointer input until resumed. Reset releases
-every touch and returns to stick mode with the tick at zero. Ticks wrap modulo
+every touch and returns to stick mode with the tick at zero; it keeps the
+channel, which lasts until the board restarts (it is not stored). Ticks wrap modulo
 2^32. Coordinates are viewport pixels and are clamped; the layout scales with
 `min(width, height) / 480`.
 
