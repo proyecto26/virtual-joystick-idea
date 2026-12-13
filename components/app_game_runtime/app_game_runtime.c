@@ -45,7 +45,7 @@ static pad_packet_state_t packet_from_state(const app_game_state_t *st, uint16_t
         .sequence = sequence,
         .x = st->axis_x,
         .y = st->axis_y,
-        .buttons = st->buttons,
+        .buttons = st->packet_buttons,
         .hat = (uint8_t)st->hat,
     };
     packet.flags |= st->mode == APP_GAME_MODE_DPAD ? PAD_PACKET_FLAG_DPAD : 0U;
@@ -166,6 +166,7 @@ static uint32_t state_hash(const void *value)
     hash = hash * 31U + (uint32_t)(uint16_t)st->axis_y;
     hash = hash * 31U + (uint32_t)st->hat;
     hash = hash * 31U + st->buttons;
+    hash = hash * 31U + st->packet_buttons;
     hash = hash * 31U + st->tracks;
     return hash * 31U + st->paused;
 }
@@ -186,14 +187,14 @@ static int state_json(const void *value, char *output, size_t capacity)
     }
     int size = snprintf(output, capacity,
                         "{\"phase\":\"%s\",\"tick\":%lu,\"mode\":\"%s\",\"stick_active\":%s,"
-                        "\"axis_x\":%d,\"axis_y\":%d,\"hat\":%d,\"buttons\":%u,\"tracks\":%u,"
+                        "\"axis_x\":%d,\"axis_y\":%d,\"hat\":%d,\"buttons\":%u,\"packet_buttons\":%u,\"tracks\":%u,"
                         "\"origin_x\":%d,\"origin_y\":%d,\"knob_x\":%d,\"knob_y\":%d,"
                         "\"packets\":%lu,\"sequence\":%u,\"packet\":\"%s\",\"link\":\"%s\",\"link_sent\":%lu,"
                         "\"link_failed\":%lu,\"link_degraded\":%s,\"state_hash\":\"%08lx\"}",
                         st->paused ? "paused" : "running", (unsigned long)st->tick,
                         st->mode == APP_GAME_MODE_DPAD ? "dpad" : "stick",
                         st->stick_active ? "true" : "false", st->axis_x, st->axis_y, (int)st->hat,
-                        (unsigned)st->buttons, (unsigned)st->tracks,
+                        (unsigned)st->buttons, (unsigned)st->packet_buttons, (unsigned)st->tracks,
                         (int)st->origin_x, (int)st->origin_y, (int)st->knob_x, (int)st->knob_y,
                         (unsigned long)state->packets, (unsigned)state->sequence, hex, app_pad_link_label(),
                         (unsigned long)app_pad_link_stats().sent, (unsigned long)app_pad_link_stats().failed,

@@ -14,6 +14,10 @@ typedef struct app_game *app_game_handle_t;
 
 /** Simultaneous touch tracks the model follows; extra tracks are ignored. */
 #define APP_GAME_MAX_TRACKS 4
+/** Every press stays in packet_buttons for at least this many ticks (packets). */
+#define APP_GAME_PRESS_MIN_TICKS 2
+/** Presses per button remembered between two ticks; extra quick taps merge. */
+#define APP_GAME_PRESS_QUEUE 3
 
 typedef enum {
     APP_GAME_OK = 0,
@@ -68,7 +72,9 @@ typedef struct {
     int16_t axis_x, axis_y;    /**< -32767..32767, right and up positive. */
     float magnitude;           /**< Stick deflection after the dead zone, 0..1. */
     pad_hat_t hat;             /**< Direction of the stick or d-pad, 0 when centered. */
-    uint16_t buttons;          /**< Bit n set while button n is held. */
+    uint16_t buttons;          /**< Bit n set while button n is held (the finger, for the view). */
+    uint16_t packet_buttons;   /**< Buttons to send this tick: presses latched on touch and
+                                *   held for at least APP_GAME_PRESS_MIN_TICKS ticks. */
     uint32_t press_tick[APP_GAME_BUTTON_COUNT];   /**< Tick of each button's last press. */
     uint32_t mode_tick;        /**< Tick of the last mode change. */
     uint8_t tracks;            /**< Touch tracks currently held, 0..APP_GAME_MAX_TRACKS. */
@@ -97,7 +103,8 @@ void app_game_set_paused(app_game_handle_t handle, bool paused);
 void app_game_set_pointer(app_game_handle_t handle, int32_t track_id, int32_t x, int32_t y, bool pressed);
 /** Switch between stick and d-pad; releases the stick. NULL is a no-op. */
 void app_game_toggle_mode(app_game_handle_t handle);
-/** Advance one fixed tick unless paused; the caller supplies cadence (default 30 Hz). */
+/** Advance one fixed tick unless paused and resolve packet_buttons for the packet
+ * sent this tick; the caller supplies cadence (default 30 Hz). */
 void app_game_update(app_game_handle_t handle);
 /** Borrow the current state on the owning loop; NULL handle returns NULL. */
 const app_game_state_t *app_game_state(app_game_handle_t handle);

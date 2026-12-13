@@ -24,11 +24,19 @@ from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parent.parent
 WORKSPACE_CLI = PROJECT.parent.parent / "mosaico.py"
-UNIT_SOURCES = [
-    "tests/test_app_pad.c",
-    "components/app_pad/pad_stick.c",
-    "components/app_pad/pad_packet.c",
-]
+# Each native unit test target and the sources it compiles.
+UNIT_TARGETS = {
+    "test_app_pad": [
+        "tests/test_app_pad.c",
+        "components/app_pad/pad_stick.c",
+        "components/app_pad/pad_packet.c",
+    ],
+    "test_app_game": [
+        "tests/test_app_game.c",
+        "components/app_game/app_game.c",
+        "components/app_pad/pad_stick.c",
+    ],
+}
 
 
 def run_unit_tests() -> bool:
@@ -36,12 +44,15 @@ def run_unit_tests() -> bool:
     if not compiler:
         print("no C compiler found (set CC)", file=sys.stderr)
         return False
+    passed = True
     with tempfile.TemporaryDirectory() as work:
-        binary = Path(work) / "test_app_pad"
-        command = [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", str(binary)]
-        command += [str(PROJECT / source) for source in UNIT_SOURCES] + ["-lm"]
-        subprocess.run(command, check=True)
-        return subprocess.run([str(binary)]).returncode == 0
+        for name, sources in UNIT_TARGETS.items():
+            binary = Path(work) / name
+            command = [compiler, "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", str(binary)]
+            command += [str(PROJECT / source) for source in sources] + ["-lm"]
+            subprocess.run(command, check=True)
+            passed = subprocess.run([str(binary)]).returncode == 0 and passed
+    return passed
 
 
 def simulate(scenario: Path, frames: int, state_path: Path) -> dict:
