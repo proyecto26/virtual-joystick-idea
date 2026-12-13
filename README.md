@@ -82,20 +82,30 @@ get a board back if a build ever drops off USB.
 | D-pad | Left half, after MODE | Fixed 8-way pad. Axes are -1, 0 or +1 and the hat reports the direction. |
 | A, B, X, Y | Right half | Held while the finger stays on the button; slide away to release. |
 | SELECT, START | Bottom center | Same as the face buttons. |
+| CH | Top bar, left of MODE | Cycles the Wi-Fi channel 1, 6, 11, 1. The radio switches at once and the status line shows the new channel. Kept until the board restarts. |
 | MODE | Top right | Switches between STICK and D-PAD and recenters the stick. |
 
 Each finger keeps the control it touched first, so the stick thumb never presses
 a button by sliding over it. The board tracks two touches: the stick plus one
 button. The status line under the title shows `STARTING` while the radio comes
-up in the background after the first frame, then `ESP-NOW CH 1` with a dot that
-pulses while packets go out, or `NO RADIO` if Wi-Fi failed to start.
+up in the background after the first frame, then `ESP-NOW CH 1` (or the channel
+picked with CH) with a dot that pulses while packets go out, or `NO RADIO` if
+Wi-Fi failed to start.
+
+### Channels
+
+A channel separates sessions, not players. Two games at two tables in the same
+room put their joysticks and receivers on different channels (for example 1 and
+6) so they don't hear each other. The players of one game share its channel and
+get a slot each (P1, P2): a receiver listens on one channel at a time. Set the
+same channel with CH on every joystick and in the game's controls settings.
 
 ---
 
 ## Packet protocol
 
 The firmware broadcasts one packet per update tick (30 Hz) over ESP-NOW on
-Wi-Fi channel 1, unencrypted, to `FF:FF:FF:FF:FF:FF`. Any ESP32 with ESP-NOW on
+Wi-Fi channel 1 (or the one picked with CH), unencrypted, to `FF:FF:FF:FF:FF:FF`. Any ESP32 with ESP-NOW on
 the same channel can receive it; filter on the sender MAC address to follow a
 single controller. Treat about 250 ms without a packet as a released
 controller. Pausing sends one neutral packet before the stream stops.
@@ -148,7 +158,7 @@ static void on_receive(const esp_now_recv_info_t *info, const uint8_t *data, int
         /* pad.x, pad.y: -32767..32767 (up is +y); pad.buttons; pad.hat */
     }
 }
-/* After Wi-Fi is started in STA mode on channel 1: esp_now_init(); esp_now_register_recv_cb(on_receive); */
+/* After Wi-Fi is started in STA mode on the joystick's channel (1 by default): esp_now_init(); esp_now_register_recv_cb(on_receive); */
 ```
 
 A Bluetooth LE HID gamepad transport is planned in
@@ -213,7 +223,7 @@ virtual_joystick/
 │   └── pad_rx/                      # Multi-slot receiver that games vendor (not used by the controller)
 ├── tests/
 │   ├── test_app_pad.c               # Native unit tests for the math and the packet
-│   ├── test_app_game.c              # Native unit tests for tap stretching
+│   ├── test_app_game.c              # Native unit tests for tap stretching and the CH button
 │   ├── test_pad_link_host.c         # Native checks for the link stand-in's channel setting
 │   ├── test_pad_rx.c                # Native unit tests for the receiver slots
 │   ├── test_pad_rx_host.c           # Runs the receiver's Host stand-in on a packet script
@@ -234,7 +244,7 @@ Dependencies flow `main -> app_game_runtime -> app_game -> app_pad`, with
 `app_pad_link` used only by the runtime. `pad_rx` depends only on `app_pad` and
 nothing in the controller calls it. Each component README documents its
 contracts. The Host simulator compiles `pad_link_host.c` in place of the ESP-NOW
-link and reports `mode`, `axis_x`, `axis_y`, `hat`, `buttons`, `packet_buttons`,
+link and reports `mode`, `channel`, `link_channel`, `axis_x`, `axis_y`, `hat`, `buttons`, `packet_buttons`,
 `tracks`, the last `packet` and the `link_sent` count in its state output. On-device touch latency,
 radio range and two-board play still need checking on hardware.
 

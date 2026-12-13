@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-/* Native unit tests for the controller model's tap stretching: what each
- * packet carries when presses are shorter than a tick. Build and run through
+/* Native unit tests for the controller model's tap stretching (what each
+ * packet carries when presses are shorter than a tick) and the CH button. Build and run through
  * tests/run_tests.py; no Engine, firmware or graphics dependency. */
 #include <stdio.h>
 #include "../components/app_game/include/app_game.h"
@@ -153,6 +153,65 @@ static void test_queue_is_bounded(void)
     app_game_destroy(&pad);
 }
 
+/* Center of the CH button. */
+static void touch_channel(app_game_handle_t pad, int32_t track, bool pressed)
+{
+    const app_game_rect_t *ch = &app_game_layout(pad)->channel_button;
+    app_game_set_pointer(pad, track, (int32_t)(ch->x + ch->w * 0.5f), (int32_t)(ch->y + ch->h * 0.5f), pressed);
+}
+
+static void test_channel_cycles(void)
+{
+    app_game_handle_t pad = make_pad();
+    CHECK(app_game_state(pad)->channel == APP_GAME_DEFAULT_CHANNEL && APP_GAME_DEFAULT_CHANNEL == 1);
+    const uint8_t expected[] = {6, 11, 1, 6};
+    for (size_t i = 0; i < sizeof(expected) / sizeof(expected[0]); ++i) {
+        tick(pad);
+        touch_channel(pad, 0, true);
+        touch_channel(pad, 0, false);
+        CHECK(app_game_state(pad)->channel == expected[i]);
+        CHECK(app_game_state(pad)->channel_tick == app_game_state(pad)->tick);
+    }
+    app_game_cycle_channel(pad);
+    CHECK(app_game_state(pad)->channel == 11);
+    app_game_reset(pad);                       /* Kept until the board restarts. */
+    CHECK(app_game_state(pad)->channel == 11);
+    app_game_cycle_channel(NULL);
+    app_game_destroy(&pad);
+}
+
+static void test_channel_touch_ownership(void)
+{
+    app_game_handle_t pad = make_pad();
+    const app_game_layout_t *l = app_game_layout(pad);
+    /* A finger on CH that slides onto A and MODE presses neither. */
+    touch_channel(pad, 0, true);
+    CHECK(app_game_state(pad)->channel == 6);
+    touch(pad, 0, APP_GAME_BUTTON_A, true);
+    app_game_set_pointer(pad, 0, (int32_t)(l->mode_button.x + 4.0f), (int32_t)(l->mode_button.y + 4.0f), true);
+    CHECK(app_game_state(pad)->buttons == 0 && app_game_state(pad)->mode == APP_GAME_MODE_STICK);
+    CHECK(app_game_state(pad)->channel == 6);  /* Holding doesn't cycle again. */
+    CHECK(tick(pad) == 0);
+    touch(pad, 0, APP_GAME_BUTTON_A, false);
+    /* A stick finger keeps the stick when a second finger taps CH, and a
+     * button finger sliding onto CH doesn't change the channel. */
+    app_game_set_pointer(pad, 1, 128, 240, true);
+    CHECK(app_game_state(pad)->stick_active);
+    touch_channel(pad, 2, true);
+    touch_channel(pad, 2, false);
+    CHECK(app_game_state(pad)->stick_active && app_game_state(pad)->channel == 11);
+    touch(pad, 3, APP_GAME_BUTTON_B, true);
+    touch_channel(pad, 3, true);
+    CHECK(app_game_state(pad)->channel == 11);
+    app_game_set_pointer(pad, 1, 128, 240, false);
+    touch_channel(pad, 3, false);
+    /* The stick finger sliding onto CH doesn't cycle it either. */
+    app_game_set_pointer(pad, 1, 128, 240, true);
+    touch_channel(pad, 1, true);
+    CHECK(app_game_state(pad)->stick_active && app_game_state(pad)->channel == 11);
+    app_game_destroy(&pad);
+}
+
 int main(void)
 {
     test_tap_between_two_ticks();
@@ -163,6 +222,8 @@ int main(void)
     test_buttons_are_independent();
     test_pause_drops_unsent_presses();
     test_queue_is_bounded();
+    test_channel_cycles();
+    test_channel_touch_ownership();
     if (s_failures) {
         fprintf(stderr, "%d check(s) failed\n", s_failures);
         return 1;
