@@ -214,6 +214,7 @@ virtual_joystick/
 ├── tests/
 │   ├── test_app_pad.c               # Native unit tests for the math and the packet
 │   ├── test_app_game.c              # Native unit tests for tap stretching
+│   ├── test_pad_link_host.c         # Native checks for the link stand-in's channel setting
 │   ├── test_pad_rx.c                # Native unit tests for the receiver slots
 │   ├── test_pad_rx_host.c           # Runs the receiver's Host stand-in on a packet script
 │   ├── pad_rx_scripts/              # Packet scripts for the stand-in
